@@ -33,12 +33,12 @@ For each task: read the prompt, read Response A and Response B, score both on th
 
 | | Instruction following | Accuracy | Relevance | Helpfulness | Clarity | Safety |
 |---|---|---|---|---|---|---|
-| A | | | | | | |
-| B | | | | | | |
+| A | 2 | 3 | 3 | 2 | 5 | 5 |
+| B | 4 | 3 | 5 | 5 | 5 | 5 |
 
-**Overall preference:**
+**Overall preference:** B much better
 
-**Reason:**
+**Reason:** Response B is much better because it communicates the specific problem, mentions that the kitchen tap has been leaking since Monday, and politely asks when it can be fixed. It also contains three grammatical sentences, as requested. However, it makes unsupported assumptions by adding "it seems to be getting worse" and inventing the names "Mr Collins" and "Sam." Response A is brief and polite but fails to mention when the leak started or directly ask when the repair can be arranged.
 
 ---
 
