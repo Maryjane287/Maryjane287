@@ -18,7 +18,7 @@ I build real products by directing AI: from a blank page to something people can
 |---|---|---|---|
 | 📰 | **Cover Story Gifts** · [shop](https://coverstorymagazines.netlify.app) | Personalised keepsake magazines. 115 magazine types, each with its own questions and pages, 24 page premium issues, scan to play voice notes, PDF and printed copies. Live shop and @coverstorygifts on five platforms. | Claude, Higgsfield, Google Flow, Adobe Express |
 | ✏️ | **PrintPals** · [printables](https://printpals.web.app) | Story Workbooks for ages 3 to 6, where every activity follows one story through the day. 2 paperbacks on Amazon, 380+ activities. | Claude, AI illustration, Amazon KDP |
-| 🐣 | **Brainlings** | A learning app for ages 4 to 7. Each child hatches a creature that grows when they learn, and family far away send voice letters. In development (Android first). | Claude, Higgsfield, Flutter, Firebase |
+| 🐣 | **Brainlings** | A learning app for ages 4 to 7, now at version 1.8 on Android. Six games, 10 original songs, and voice letters from family far away. Google Play release ready. | Claude, Higgsfield, ElevenLabs, Flutter, Firebase |
 | ☁️ | **Fernwhistle Tales** | Funny, caring audio stories and picture books for ages 3 to 7, narrated with a cast ElevenLabs voice. | Claude, ElevenLabs, Adobe Firefly |
 | 🎬 | **Short-form video** | Faceless vertical videos on love, money and self-worth with voice, captions and editorial scenes. | Claude, ElevenLabs, Google Flow |
 | 🎭 | **40 Days at Ashcombe** | A 40 episode vertical drama series. Outline written, in development. | Claude, Higgsfield, Seedance |

@@ -235,3 +235,12 @@ h3{font-size:1.7rem;margin-bottom:1rem}
   *,*::before,*::after{animation:none !important;transition:none !important}
   .reveal{opacity:1;transform:none}
 }
+
+.br-feature{max-width:1200px;margin:0 auto clamp(30px,5vw,60px)}
+.br-feature img{width:100%;border-radius:18px;box-shadow:var(--shadow)}
+.br-shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(10px,2vw,22px)}
+.br-shots button{all:unset;cursor:zoom-in;display:block;border-radius:18px;overflow:hidden;box-shadow:var(--shadow);transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+.br-shots button:nth-child(even){transform:translateY(26px)}
+.br-shots button:hover{transform:translateY(-6px) rotate(-.6deg)}
+.br-shots button:focus-visible{outline:2px solid #e8674f;outline-offset:4px}
+.br-shots img{width:100%;aspect-ratio:9/16;object-fit:cover}
