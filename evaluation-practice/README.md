@@ -6,6 +6,7 @@ This folder holds my AI evaluation and language quality work samples. The tasks 
 |---|---|---|
 | [1. Response comparison](01-response-comparison.md) | AI response evaluation, rubric-based assessment, factuality, relevance, clarity, instruction following | Complete (4 tasks) |
 | [2. Text annotation](02-text-annotation.md) | Data annotation, English grammar, writing quality | Complete (10 items) |
+| [3. Fact-check audit](03-fact-check-audit.md) | Factuality review, hallucination detection, summary faithfulness | In progress |
 
 ## How I work
 
