@@ -14,12 +14,12 @@ For each task: read the prompt, read Response A and Response B, score both on th
 
 | | Instruction following | Accuracy | Relevance | Helpfulness | Clarity | Safety | 
 |---|---|---|---|---|---|---|
-| A | | | | | | |
-| B | | | | | | |
+| A | 5 | 5 | 5 | 5 | 5 | 5 |
+| B | 2 | 5 | 3 | 3 | 3 | 5 |
 
-**Overall preference:**
+**Overall preference:** A much better
 
-**Reason:**
+**Reason:** Response A is much better because it follows the two-sentence instruction and uses simple, age-appropriate language for a 9-year-old. The explanation "366 days instead of 365" and "the extra bits add up" makes the concept easy to understand. Response B introduces unnecessary technical details, such as "Gregorian calendar" and "divisible by 4," making it too complicated for the intended audience.
 
 ---
 
