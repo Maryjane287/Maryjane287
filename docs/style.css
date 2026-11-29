@@ -244,3 +244,11 @@ h3{font-size:1.7rem;margin-bottom:1rem}
 .br-shots button:hover{transform:translateY(-6px) rotate(-.6deg)}
 .br-shots button:focus-visible{outline:2px solid #e8674f;outline-offset:4px}
 .br-shots img{width:100%;aspect-ratio:9/16;object-fit:cover}
+
+.cred{max-width:1200px;margin:24px auto 0;display:grid;grid-template-columns:minmax(0,320px) 1fr;gap:clamp(18px,3vw,40px);align-items:center;border-top:1px solid var(--line);padding-top:28px}
+.cred button{all:unset;cursor:zoom-in;display:block;box-shadow:var(--shadow);border-radius:6px;overflow:hidden;transition:transform .35s}
+.cred button:hover{transform:translateY(-4px)}
+.cred button:focus-visible{outline:2px solid var(--rose);outline-offset:4px}
+.cred h3{font-size:1.5rem;margin:.3rem 0 .4rem}
+.cred p:not(.kicker){color:var(--muted);font-weight:300}
+@media (max-width:620px){.cred{grid-template-columns:1fr}}

@@ -29,9 +29,14 @@ I build real products by directing AI: from a blank page to something people can
 
 My evaluation work samples live in [`evaluation-practice/`](evaluation-practice/).
 
-## Education
+## Education and credentials
 
-B.A. English and Literary Studies, Alex Ekwueme Federal University, Ndufu-Alike
+- B.A. English and Literary Studies, Alex Ekwueme Federal University, Ndufu-Alike
+- micro1 certificate (3 November 2026): outstanding performance during micro1's AI interview
+
+## Languages
+
+English (fluent) · Igbo (native) · Nigerian Pidgin (native)
 
 ---
 
