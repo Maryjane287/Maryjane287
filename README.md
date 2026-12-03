@@ -31,7 +31,11 @@ My evaluation work samples live in [`evaluation-practice/`](evaluation-practice/
 
 ## Education
 
-B.A. English and Literary Studies, Alex Ekwueme Federal University, Ndufu-Alike
+- B.A. English and Literary Studies, Alex Ekwueme Federal University, Ndufu-Alike
+
+## Languages
+
+English (fluent) · Igbo (native) · Nigerian Pidgin (native)
 
 ---
 
