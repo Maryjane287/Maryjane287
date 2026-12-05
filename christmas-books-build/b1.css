@@ -1,0 +1,33 @@
+@font-face{font-family:Fredoka;src:url(fonts/Fredoka.ttf)}
+@font-face{font-family:Hand;src:url(fonts/PatrickHand.ttf)}
+@page{size:8.625in 8.75in;margin:0}
+*{box-sizing:border-box}
+body{margin:0}
+.page{width:8.625in;height:8.75in;position:relative;overflow:hidden;page-break-after:always;background-size:cover;background-position:center;font-family:Fredoka;color:#3a2618}
+.plain{background:#fdf6ea}
+.story .txt{position:absolute;top:.5in;left:.6in;right:.6in;background:rgba(255,251,243,.9);border-radius:.28in;padding:.16in .32in;text-align:center;font-size:17.5pt;line-height:1.28;box-shadow:0 .03in .12in rgba(60,30,10,.18)}
+.txt p{margin:.04in 0}.gap{height:.06in}
+.letter{font-family:Hand;font-size:19pt;color:#b0302a;line-height:1.15}
+.placeholder{background:#e9e1d4}
+.missing{position:absolute;bottom:1in;width:100%;text-align:center;font-size:20pt;color:#9a8a76}
+.titlepage{background:#fdf6ea}
+.titlewrap{text-align:center;padding-top:.6in}
+.titleimg{width:4.4in;height:4.4in;object-fit:cover;border-radius:50%;border:.08in solid #c8423a}
+h1{font-size:38pt;margin:.2in 0 .05in;color:#b5332b;line-height:1.05;font-weight:600}
+.series{font-size:16pt;color:#3f6b4a;letter-spacing:.04em}
+.author{font-size:15pt;margin-top:.15in}
+.copy{position:absolute;bottom:.8in;left:.9in;right:.9in;font-size:10pt;text-align:center;line-height:1.5}
+.copy .ded{font-family:Hand;font-size:18pt;color:#b0302a;margin-bottom:1.6in}
+.end{text-align:center;padding-top:1.4in}.end h2{font-size:54pt;color:#b5332b;margin:.2in 0}.end p{font-size:22pt}
+.endimg{width:2.6in;border-radius:50%}
+.act{padding:.8in .8in 0;text-align:center}
+.act h2{font-size:32pt;color:#b5332b;margin:0 0 .15in;line-height:1.1;font-weight:600}
+.lead{font-size:16pt;line-height:1.35}
+.toc{list-style:none;padding:0;font-size:20pt;line-height:1.7;color:#3f6b4a}
+.qs{text-align:left;font-size:16pt;line-height:1.35;padding-left:.35in}.qs li{margin-bottom:.12in;padding-bottom:.28in;border-bottom:2px dashed #d9c7ad}
+.check{list-style:none;text-align:left;font-size:18pt;padding:0 .3in;line-height:1.2}.check li{margin:.2in 0;display:flex;align-items:center}
+.box{display:inline-block;width:.42in;height:.42in;border:4px solid #3f6b4a;border-radius:.08in;margin-right:.25in;flex:none}
+.mazewrap{position:relative;display:inline-block;margin-top:.15in}
+.micon{position:absolute;width:1.05in;border-radius:50%;border:4px solid #b5332b;background:#fff}
+.mstart{left:-.95in;top:-.25in}.mend{right:-.95in;bottom:-.25in}
+.frame{margin:.3in auto 0;width:6in;height:5in;border:.1in solid #b5332b;border-radius:.3in;outline:.05in dashed #3f6b4a;outline-offset:.12in}
