@@ -108,7 +108,7 @@ function signTex(word, col) {
 }
 
 /* ---------- arena ---------- */
-const ARENA = 6.5;
+const ARENA = 9;
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: groundTex, color: 0x8c80a0, roughness: .18, metalness: .55 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 // kerb lines
@@ -175,49 +175,50 @@ function updateSparks(dt) {
 /* ================= fighters ================= */
 let GLTF = null;
 const ATK = {
-  jab:   { anim: 'Punch_Jab',   speed: 1.9, dur: .42, on: .12, off: .24, range: 1.25, dmg: 6,  stun: .32, push: 1.6, height: 'head', next: 'cross' },
-  cross: { anim: 'Punch_Cross', speed: 1.7, dur: .55, on: .2,  off: .34, range: 1.35, dmg: 10, stun: .42, push: 2.6, height: 'head', next: 'kick' },
-  kick:  { anim: null,          speed: 1,   dur: .6,  on: .2,  off: .36, range: 1.7,  dmg: 13, stun: .5,  push: 4.2, height: 'body' },
+  jab:   { anim: 'Punch_Jab',   speed: 1.9, dur: .42, on: .12, off: .24, range: 1.3,  dmg: 6,  stun: .34, push: 1.6, height: 'head', next: 'cross' },
+  cross: { anim: 'Punch_Cross', speed: 1.7, dur: .55, on: .2,  off: .34, range: 1.4,  dmg: 10, stun: .45, push: 2.8, height: 'head', next: 'kick' },
+  kick:  { anim: null,          speed: 1,   dur: .6,  on: .2,  off: .36, range: 1.7,  dmg: 13, stun: .55, push: 4.4, height: 'body' },
   spec:  { anim: 'Spell_Simple_Shoot', speed: 1.1, dur: .62, fire: .22 },
 };
+const KICK = { thigh: -1.5, shin: .9, lean: .35 };
 
 class Fighter {
   constructor(opts) {
-    this.isPlayer = opts.isPlayer;
+    this.isPlayer = !!opts.isPlayer; this.boss = !!opts.boss;
     this.root = new THREE.Group(); scene.add(this.root);
     this.model = SkeletonUtils.clone(GLTF.scene);
     this.model.traverse(o => {
-      if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false;
-        o.material = new THREE.MeshStandardMaterial({ color: opts.col, roughness: .38, metalness: .35, emissive: new THREE.Color(opts.glow), emissiveIntensity: .06 }); }
+      if (o.isMesh) { o.castShadow = true; o.frustumCulled = false;
+        o.material = new THREE.MeshStandardMaterial({ color: opts.col, roughness: .38, metalness: .35, emissive: new THREE.Color(opts.glow), emissiveIntensity: .06, transparent: true }); }
     });
     this.root.add(this.model);
     this.bones = {}; this.model.traverse(o => { if (o.isBone) this.bones[o.name] = o; });
-    // glowing gloves and headband
-    const gMat = new THREE.MeshStandardMaterial({ color: opts.glow, emissive: opts.glow, emissiveIntensity: 1.6, toneMapped: false, roughness: .3 });
-    this.gloves = ['DEF-handL', 'DEF-handR'].map(n => { const g = new THREE.Mesh(new THREE.SphereGeometry(.075, 16, 12), gMat); g.scale.set(1, 1.15, 1); g.position.y = .06; this.bones[n]?.add(g); return g; });
+    const gMat = new THREE.MeshStandardMaterial({ color: opts.glow, emissive: opts.glow, emissiveIntensity: 1.6, toneMapped: false, roughness: .3, transparent: true });
+    this.gMat = gMat;
+    ['DEF-handL', 'DEF-handR'].forEach(n => { const g = new THREE.Mesh(new THREE.SphereGeometry(.075, 16, 12), gMat); g.scale.set(1, 1.15, 1); g.position.y = .06; this.bones[n]?.add(g); });
     const band = new THREE.Mesh(new THREE.TorusGeometry(.1, .018, 8, 24), gMat); band.rotation.x = Math.PI / 2; band.position.y = .1; this.bones['DEF-head']?.add(band);
-    const s = opts.scale || 1; this.model.scale.setScalar(s);
+    if (opts.boss) { // a glowing crown of spikes marks the boss
+      for (let i = 0; i < 5; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(.025, .12, 6), gMat); const a = i / 5 * Math.PI * 2; s.position.set(Math.cos(a) * .1, .2, Math.sin(a) * .1); this.bones['DEF-head']?.add(s); }
+    }
+    this.model.scale.setScalar(opts.scale || 1);
     this.mixer = new THREE.AnimationMixer(this.model);
-    this.acts = {};
-    for (const c of GLTF.animations) this.acts[c.name] = this.mixer.clipAction(c);
-    this.name = opts.name; this.col = opts.glow;
-    this.maxHp = opts.hp; this.hp = opts.hp; this.ghost = opts.hp;
-    this.power = opts.power; this.spd = opts.spd; this.meterRate = opts.meterRate;
-    this.x = opts.x; this.face = opts.face; this.vx = 0; this.kb = 0;
-    this.state = 'idle'; this.t = 0; this.cur = null; this.atk = null; this.hitDone = false;
-    this.meter = 0; this.combo = 0; this.comboT = 0; this.blocking = false; this.walk = 0;
-    this.play('Idle_Loop', .1);
+    this.acts = {}; for (const c of GLTF.animations) this.acts[c.name] = this.mixer.clipAction(c);
+    Object.assign(this, { name: opts.name, col: opts.glow, maxHp: opts.hp, hp: opts.hp, power: opts.power, spd: opts.spd, meterRate: opts.meterRate, x: opts.x, face: opts.face });
+    this.vx = 0; this.kb = 0; this.state = 'idle'; this.t = 0; this.cur = null; this.atk = null; this.hitDone = false;
+    this.meter = 0; this.combo = 0; this.comboT = 0; this.blocking = false; this.walk = 0; this.aiT = rnd(.2, .8); this.fade = 1; this.flash = 0;
+    this.play('Punch_Enter', .1, true, .9);
   }
   play(name, fade = .12, once = false, speed = 1) {
     const a = this.acts[name]; if (!a) return;
     if (this.cur && this.cur !== a) this.cur.fadeOut(fade);
     a.reset(); a.setEffectiveTimeScale(speed); a.setEffectiveWeight(1);
     a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.fadeIn(fade).play();
-    this.cur = a; this.curName = name;
+    this.cur = a;
   }
   get busy() { return ['attack', 'hit', 'ko', 'spec', 'win'].includes(this.state); }
+  get alive() { return this.state !== 'ko'; }
   attack(kind) {
-    if (this.state === 'ko' || this.state === 'win' || this.state === 'hit') return;
+    if (!this.alive || this.state === 'win' || this.state === 'hit') return;
     if (this.state === 'attack') { if (this.atk && this.atk.next === kind && this.t > this.atk.on && this.hitDone) this.queued = kind; return; }
     if (kind === 'spec') { if (this.meter < 1) return; this.meter = 0; this.state = 'spec'; this.t = 0; this.fired = false; this.play(ATK.spec.anim, .08, true, ATK.spec.speed * this.spd); return; }
     const a = ATK[kind]; this.atk = a; this.state = 'attack'; this.t = 0; this.hitDone = false; this.kind = kind; this.queued = null;
@@ -225,83 +226,85 @@ class Fighter {
     sfx.whoosh();
   }
   takeHit(dmg, push, stun, attacker, height) {
-    if (this.state === 'ko') return false;
+    if (!this.alive) return false;
     const facingAttacker = Math.sign(attacker.x - this.x) === this.face;
     if (this.blocking && facingAttacker && this.state !== 'attack') {
       this.hp -= dmg * .12; this.kb = -this.face * push * .5; sfx.block();
-      burst(new THREE.Vector3((this.x + attacker.x) / 2, 1.3, 0), 0xffffff, 8, 3); this.meter = Math.min(1, this.meter + .05);
+      burst(new THREE.Vector3((this.x + attacker.x) / 2, 1.3, 0), 0xffffff, 8, 3, false); this.meter = Math.min(1, this.meter + .05);
       return 'block';
     }
-    this.hp -= dmg; this.kb = -this.face * push; this.state = 'hit'; this.t = 0; this.stun = stun;
+    this.hp -= dmg; this.kb = Math.sign(this.x - attacker.x || 1) * push; this.state = 'hit'; this.t = 0; this.stun = stun; this.flash = .12;
+    this.face = attacker.x > this.x ? 1 : -1;
     this.play(height === 'head' ? 'Hit_Head' : 'Hit_Chest', .05, true, 1.2);
     this.meter = Math.min(1, this.meter + .08 * this.meterRate);
-    if (this.hp <= 0) { this.hp = 0; this.state = 'ko'; this.play('Death01', .1, true, 1); this.kb = -this.face * 3; }
+    if (this.hp <= 0) { this.hp = 0; this.state = 'ko'; this.koT = 0; this.play('Death01', .1, true, 1); this.kb = Math.sign(this.x - attacker.x || 1) * 3.5; }
     return 'hit';
   }
-  update(dt, foe) {
+  targets() { return this.isPlayer ? enemies.filter(e => e.alive && !e.entering) : [P]; }
+  update(dt) {
     this.t += dt; this.mixer.update(dt);
-    // face the foe
-    if (!this.busy) this.face = foe.x > this.x ? 1 : -1;
+    if (this.flash > 0) { this.flash -= dt; }
+    const em = this.flash > 0 ? 1.2 : .06; this.model.traverse(o => { if (o.isMesh && o.material !== this.gMat && o.material.emissiveIntensity !== undefined) o.material.emissiveIntensity = em; });
+    // facing
+    if (!this.busy) {
+      if (this.isPlayer) {
+        if (Math.abs(this.walk) > .1 && !this.blocking) this.face = Math.sign(this.walk);
+        else { const n = nearestEnemy(); if (n) this.face = n.x > this.x ? 1 : -1; }
+      } else this.face = P.x > this.x ? 1 : -1;
+    }
     const targetRot = this.face > 0 ? Math.PI / 2 : -Math.PI / 2;
     this.model.rotation.y += (targetRot - this.model.rotation.y) * Math.min(1, dt * 14);
-    // knockback
     this.x += this.kb * dt; this.kb *= Math.pow(.02, dt);
     if (this.state === 'idle' || this.state === 'walk' || this.state === 'block') {
-      const want = this.walk * 2.6 * this.spd;
+      const want = this.walk * (this.isPlayer ? 2.8 : 2.3) * this.spd;
       this.vx += (want - this.vx) * Math.min(1, dt * 12); this.x += this.vx * dt;
       const ns = this.blocking ? 'block' : Math.abs(this.walk) > .1 ? 'walk' : 'idle';
+      const fwd = Math.sign(this.walk) === this.face;
       if (ns !== this.state || !this.cur) {
         this.state = ns;
-        if (ns === 'walk') this.play('Walk_Loop', .15, false, Math.sign(this.walk) === this.face ? 1.4 : -1.2);
-        else if (ns === 'block') this.play('Punch_Enter', .1, true, 1.6);
-        else this.play('Punch_Enter', .2, true, .9);
-      } else if (ns === 'walk' && this.cur) this.cur.setEffectiveTimeScale(Math.sign(this.walk) === this.face ? 1.4 : -1.2);
+        if (ns === 'walk') this.play(fwd && Math.abs(this.walk) > .9 && !this.isPlayer ? 'Jog_Fwd_Loop' : 'Walk_Loop', .15, false, fwd ? 1.4 : -1.2);
+        else this.play('Punch_Enter', ns === 'block' ? .1 : .2, true, ns === 'block' ? 1.6 : .9);
+      }
     } else this.vx = 0;
-    // keep apart and inside the arena
-    const gap = .85; const d = foe.x - this.x;
-    if (Math.abs(d) < gap && this.state !== 'ko' && foe.state !== 'ko') { const push = (gap - Math.abs(d)) * .5; this.x -= Math.sign(d || 1) * push; }
+    // keep bodies apart
+    if (this.alive) for (const o of [P, ...enemies]) {
+      if (o === this || !o.alive) continue;
+      const gap = .8, d = o.x - this.x;
+      if (Math.abs(d) < gap) this.x -= Math.sign(d || (this.isPlayer ? -1 : 1)) * (gap - Math.abs(d)) * .5;
+    }
     this.x = clamp(this.x, -ARENA, ARENA);
     this.root.position.x = this.x;
-    // states
     if (this.state === 'attack') {
       const a = this.atk;
       if (!this.hitDone && this.t >= a.on / this.spd && this.t <= a.off / this.spd) {
-        if (Math.abs(foe.x - this.x) <= a.range && Math.sign(foe.x - this.x) === this.face) {
-          this.hitDone = true;
-          const r = foe.takeHit(a.dmg * this.power, a.push, a.stun, this, a.height);
-          onHit(this, foe, r, this.kind);
+        let landed = false;
+        for (const f of this.targets()) {
+          if (Math.abs(f.x - this.x) <= a.range && Math.sign(f.x - this.x) === this.face) {
+            const r = f.takeHit(a.dmg * this.power, a.push, a.stun, this, a.height); onHit(this, f, r, this.kind); landed = true;
+            if (!this.isPlayer) break; // enemies hit one target, the player can hit a crowd
+          }
         }
+        if (landed) this.hitDone = true;
       }
-      if (this.t >= a.dur / this.spd) {
-        if (this.queued) { const q = this.queued; this.state = 'idle'; this.attack(q); }
-        else { this.state = 'idle'; this.cur = null; }
-      }
+      if (this.t >= a.dur / this.spd) { if (this.queued) { const q = this.queued; this.state = 'idle'; this.attack(q); } else { this.state = 'idle'; this.cur = null; } }
     } else if (this.state === 'spec') {
       if (!this.fired && this.t >= ATK.spec.fire) { this.fired = true; spawnFireball(this); }
       if (this.t >= ATK.spec.dur) { this.state = 'idle'; this.cur = null; }
     } else if (this.state === 'hit') {
       if (this.t >= this.stun) { this.state = 'idle'; this.cur = null; }
+    } else if (this.state === 'ko' && !this.isPlayer) {
+      this.koT += dt;
+      if (this.koT > 2.2) { this.fade -= dt * 1.5; this.model.traverse(o => { if (o.isMesh) o.material.opacity = Math.max(0, this.fade); }); if (this.fade <= 0) this.gone = true; }
     }
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
-    this.applyPose();
-  }
-  applyPose() {
-    // a procedural kick layered over the guard pose
     if (this.state === 'attack' && this.kind === 'kick') {
-      const p = clamp(this.t / (ATK.kick.dur / this.spd), 0, 1);
-      const w = p < .35 ? p / .35 : p < .6 ? 1 : 1 - (p - .6) / .4;
-      const th = this.bones['DEF-thighR'], sh = this.bones['DEF-shinR'], sp = this.bones['DEF-spine001'];
-      if (th) th.rotateX(KICK.thigh * w);
-      if (sh) sh.rotateX(KICK.shin * (1 - Math.abs(w - .5) * 2) * .8);
-      if (sp) sp.rotateX(KICK.lean * w);
+      const p = clamp(this.t / (ATK.kick.dur / this.spd), 0, 1), w = p < .35 ? p / .35 : p < .6 ? 1 : 1 - (p - .6) / .4;
+      this.bones['DEF-thighR']?.rotateX(KICK.thigh * w); this.bones['DEF-shinR']?.rotateX(KICK.shin * (1 - Math.abs(w - .5) * 2) * .8); this.bones['DEF-spine001']?.rotateX(KICK.lean * w);
     }
-    if (this.state === 'block') {
-      for (const n of ['DEF-upper_armL', 'DEF-upper_armR']) this.bones[n]?.rotateX(-.5);
-      for (const n of ['DEF-forearmL', 'DEF-forearmR']) this.bones[n]?.rotateX(-.6);
-    }
+    if (this.state === 'block') { for (const n of ['DEF-upper_armL', 'DEF-upper_armR']) this.bones[n]?.rotateX(-.5); for (const n of ['DEF-forearmL', 'DEF-forearmR']) this.bones[n]?.rotateX(-.6); }
   }
+  dispose() { scene.remove(this.root); }
 }
-const KICK = { thigh: -1.5, shin: .9, lean: .35 };
 
 /* ---------- fireballs ---------- */
 const balls = [];
@@ -309,133 +312,158 @@ function spawnFireball(f) {
   const g = new THREE.Group();
   const core = new THREE.Mesh(new THREE.SphereGeometry(.16, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
   const halo = new THREE.Mesh(new THREE.SphereGeometry(.3, 16, 12), new THREE.MeshBasicMaterial({ color: f.col, toneMapped: false, transparent: true, opacity: .55 }));
-  const light = new THREE.PointLight(f.col, 10, 5, 1.5);
-  g.add(core, halo, light); g.position.set(f.x + f.face * .7, 1.3, 0); scene.add(g);
+  g.add(core, halo, new THREE.PointLight(f.col, 10, 5, 1.5)); g.position.set(f.x + f.face * .7, 1.3, 0); scene.add(g);
   balls.push({ g, halo, owner: f, dir: f.face, t: 0 }); sfx.fire();
 }
 function updateBalls(dt) {
   for (const b of balls) {
     b.t += dt; b.g.position.x += b.dir * 8 * dt; b.halo.scale.setScalar(1 + Math.sin(b.t * 30) * .15);
     if (Math.random() < .7) burst(b.g.position.clone(), b.owner.col, 1, 1, false);
-    const foe = b.owner === P ? E : P;
-    if (Math.abs(b.g.position.x - foe.x) < .45 && foe.state !== 'ko') {
-      const r = foe.takeHit(18 * b.owner.power, 5, .7, b.owner, 'body'); onHit(b.owner, foe, r, 'spec'); b.dead = true;
+    for (const foe of b.owner.targets()) {
+      if (Math.abs(b.g.position.x - foe.x) < .45 && foe.alive) { const r = foe.takeHit(22 * b.owner.power, 5, .8, b.owner, 'body'); onHit(b.owner, foe, r, 'spec'); if (!b.owner.isPlayer) { b.dead = true; break; } }
     }
-    if (Math.abs(b.g.position.x) > 14) b.dead = true;
+    if (Math.abs(b.g.position.x) > 14 || b.t > 2.5) b.dead = true;
     if (b.dead) scene.remove(b.g);
   }
   for (let i = balls.length - 1; i >= 0; i--) if (balls[i].dead) balls.splice(i, 1);
 }
 
-/* ================= match flow ================= */
-let P = null, E = null, rival = null, mode = 'title', roundNo = 1, winsP = 0, winsE = 0, timer = 60;
-let hitstop = 0, slowmo = 1, shake = 0, roundOver = false, matchStats = null, introT = 0;
+/* ================= stage flow: waves of street thugs, then the boss ================= */
+const THUGS = [
+  { name: 'Thug', col: 0x4a4458, glow: 0xff3b3b }, { name: 'Brawler', col: 0x5b3a2e, glow: 0xff8a00 },
+  { name: 'Punk', col: 0x2e3b5b, glow: 0xb6ff3b }, { name: 'Bruiser', col: 0x3a3a3a, glow: 0xff2d95 },
+];
+let P = null, enemies = [], rival = null, mode = 'title', waves = [], waveNo = 0, bossOut = false;
+let hitstop = 0, slowmo = 1, slowT = 0, shake = 0, stats = null;
 const camPos = new THREE.Vector3(0, 1.8, 6), camLook = new THREE.Vector3(0, 1.1, 0);
+const nearestEnemy = () => { let best = null, bd = 1e9; for (const e of enemies) if (e.alive && !e.entering) { const d = Math.abs(e.x - P.x); if (d < bd) { bd = d; best = e; } } return best; };
 
-function makeFighters() {
-  if (P) { scene.remove(P.root); scene.remove(E.root); }
+function makePlayer(x = -1) {
+  if (P) P.dispose();
   const u = save.up;
-  P = new Fighter({ isPlayer: true, name: 'You', col: 0x2a7cff, glow: 0x20e3ff, hp: 100 * (1 + u.health * .15), power: 1 + u.power * .15, spd: 1 + u.speed * .07, meterRate: 1 + u.special * .3, x: -2, face: 1 });
-  const lv = rival.lvl;
-  E = new Fighter({ isPlayer: false, name: rival.name, col: rival.col, glow: rival.glow, scale: rival.scale, hp: 90 + lv * 16, power: .8 + lv * .1, spd: .9 + lv * .045, meterRate: .7 + lv * .1, x: 2, face: -1 });
+  P = new Fighter({ isPlayer: true, name: 'You', col: 0x2a7cff, glow: 0x20e3ff, hp: 120 * (1 + u.health * .15), power: 1 + u.power * .15, spd: 1 + u.speed * .07, meterRate: 1 + u.special * .3, x, face: 1 });
 }
-function startMatch() {
+function spawnEnemy(boss, side) {
+  const lv = rival.lvl, t = pick(THUGS);
+  const x = clamp(P.x + side * rnd(6.5, 8), -ARENA - 2, ARENA + 2);
+  const e = boss
+    ? new Fighter({ boss: true, name: rival.name, col: rival.col, glow: rival.glow, scale: rival.scale * 1.06, hp: 130 + lv * 28, power: .9 + lv * .1, spd: .95 + lv * .04, meterRate: .8 + lv * .1, x, face: -side })
+    : new Fighter({ name: t.name, col: t.col, glow: t.glow, scale: rnd(.94, 1.06), hp: 34 + lv * 7, power: .6 + lv * .07, spd: .9 + lv * .035, meterRate: 0, x, face: -side });
+  e.entering = true; enemies.push(e); return e;
+}
+function startStage() {
   rival = RIVALS[Math.min(save.stage, RIVALS.length - 1)];
-  winsP = 0; winsE = 0; roundNo = 1; matchStats = { maxCombo: 0, perfectRounds: 0, hits: 0 };
+  enemies.forEach(e => e.dispose()); enemies = []; balls.forEach(b => scene.remove(b.g)); balls.length = 0;
+  makePlayer(0);
+  const lv = rival.lvl;
+  waves = lv < 2 ? [2, 3] : lv < 5 ? [3, 3, 4] : [3, 4, 4];
+  waveNo = 0; bossOut = false; stats = { maxCombo: 0, hits: 0, kos: 0, dmgTaken: 0, hp0: P.hp };
   showScreen(null); $('hud').style.display = 'block'; $('pad').style.display = 'grid'; $('keys').classList.add('on');
-  $('nameE').textContent = rival.name;
-  startRound();
+  mode = 'intro'; shout(`STAGE ${save.stage + 1}`); sfx.bell();
+  setTimeout(() => { shout('FIGHT!'); mode = 'fight'; nextWave(); }, 1300);
 }
-function startRound() {
-  makeFighters(); timer = 60; roundOver = false; balls.forEach(b => scene.remove(b.g)); balls.length = 0;
-  mode = 'intro'; introT = 0; updatePips();
-  shout(roundNo === 3 ? 'FINAL ROUND' : `ROUND ${roundNo}`); sfx.bell();
-  setTimeout(() => { if (mode === 'intro') { shout('FIGHT!'); mode = 'fight'; } }, 1300);
-}
-function updatePips() {
-  [...$('pipsP').children].forEach((s, i) => s.classList.toggle('on', i < winsP));
-  [...$('pipsE').children].forEach((s, i) => s.classList.toggle('on', i < winsE));
-}
-function shout(txt, col) {
-  const s = $('shout'); s.textContent = txt; s.style.color = col || '#fff'; s.classList.remove('show'); void s.offsetWidth; s.classList.add('show');
-}
-function onHit(att, def, r, kind) {
-  const pos = new THREE.Vector3((att.x + def.x) / 2 + def.face * -.1, kind === 'kick' || kind === 'spec' ? 1.05 : 1.45, .1);
-  if (r === 'hit') {
-    const big = kind === 'cross' || kind === 'kick' || kind === 'spec';
-    hitstop = big ? .1 : .06; shake = big ? .22 : .1; sfx.hit(big);
-    burst(pos, att.col, big ? 26 : 14, big ? 7 : 5);
-    att.combo++; att.comboT = 1.1; att.meter = Math.min(1, att.meter + .1 * att.meterRate);
-    if (att === P) { matchStats.hits++; matchStats.maxCombo = Math.max(matchStats.maxCombo, att.combo); if (att.combo >= 2) showCombo(att.combo); }
-    if (def.state === 'ko') koHappened(att, def);
+function nextWave() {
+  if (waveNo < waves.length) {
+    const n = waves[waveNo++]; if (waveNo > 1) { shout(`WAVE ${waveNo}`, '#20e3ff'); P.hp = Math.min(P.maxHp, P.hp + P.maxHp * .15); }
+    for (let i = 0; i < n; i++) setTimeout(() => { if (mode === 'fight') spawnEnemy(false, i % 2 ? -1 : 1); }, i * 650);
+  } else if (!bossOut) {
+    bossOut = true; shout(rival.name.toUpperCase(), '#' + rival.glow.toString(16).padStart(6, '0')); sfx.bell();
+    setTimeout(() => { if (mode === 'fight') { spawnEnemy(true, P.x < 0 ? 1 : -1); if (rival.lvl >= 3) spawnEnemy(false, P.x < 0 ? -1 : 1); } }, 900);
   }
 }
 let comboTO = null;
 function showCombo(n) {
-  const c = $('combo'); c.innerHTML = `${n} HITS<small>${n >= 5 ? 'UNSTOPPABLE!' : n >= 4 ? 'BRUTAL!' : n >= 3 ? 'NICE COMBO' : 'COMBO'}</small>`;
+  const c = $('combo'); c.innerHTML = `${n} HITS<small>${n >= 8 ? 'UNSTOPPABLE!' : n >= 5 ? 'BRUTAL!' : n >= 3 ? 'NICE COMBO' : 'COMBO'}</small>`;
   c.style.opacity = 1; c.style.transform = 'scale(1.15) rotate(-4deg)'; setTimeout(() => c.style.transform = 'scale(1) rotate(-4deg)', 90);
   clearTimeout(comboTO); comboTO = setTimeout(() => { c.style.opacity = 0; }, 1200);
 }
-function koHappened(att, def) {
-  if (roundOver) return; roundOver = true; mode = 'ko';
-  slowmo = .25; sfx.ko(); shout('K.O.', '#ff2d95'); burst(new THREE.Vector3(def.x, 1.2, 0), 0xffffff, 40, 9);
-  setTimeout(() => endRound(att === P ? 'P' : 'E', att.hp >= att.maxHp), 2300);
+function shout(txt, col) { const s = $('shout'); s.textContent = txt; s.style.color = col || '#fff'; s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
+function onHit(att, def, r, kind) {
+  if (r !== 'hit') return;
+  const pos = new THREE.Vector3((att.x + def.x) / 2, kind === 'kick' || kind === 'spec' ? 1.05 : 1.45, .1);
+  const big = kind === 'cross' || kind === 'kick' || kind === 'spec';
+  hitstop = Math.max(hitstop, big ? .09 : .05); shake = Math.max(shake, def.isPlayer ? .2 : big ? .18 : .08); sfx.hit(big);
+  burst(pos, att.col, big ? 26 : 14, big ? 7 : 5);
+  if (att.isPlayer) {
+    att.combo++; att.comboT = 1.2; att.meter = Math.min(1, att.meter + .07 * att.meterRate);
+    stats.hits++; stats.maxCombo = Math.max(stats.maxCombo, att.combo); if (att.combo >= 2) showCombo(att.combo);
+  } else { stats.dmgTaken++; P.combo = 0; }
+  if (!def.alive) {
+    if (def.isPlayer) playerDown();
+    else {
+      stats.kos++; att.meter = Math.min(1, att.meter + .15 * att.meterRate);
+      if (def.boss) bossDown(); else { slowmo = .35; slowT = .35; shout(pick(['DOWN!', 'BOOM!', 'NEXT!', 'OUT COLD!']), '#ffc83d'); }
+    }
+  }
 }
-function endRound(winner, perfect) {
-  slowmo = 1;
-  if (winner === 'P') { winsP++; if (perfect) { matchStats.perfectRounds++; shout('PERFECT!', '#ffc83d'); } }
-  else if (winner === 'E') winsE++;
-  updatePips();
-  const w = winner === 'P' ? P : winner === 'E' ? E : null;
-  if (w) { w.state = 'win'; w.play('Dance_Loop', .3); }
-  if (winsP >= 2 || winsE >= 2) setTimeout(() => endMatch(winsP >= 2), 1800);
-  else setTimeout(() => { roundNo++; startRound(); }, 1800);
+function bossDown() {
+  mode = 'ko'; slowmo = .22; slowT = 2; sfx.ko(); shout('K.O.', '#ff2d95');
+  for (const e of enemies) if (e.alive) { e.hp = 0; e.state = 'ko'; e.koT = 0; e.play('Death01', .2, true); }
+  setTimeout(() => { P.state = 'win'; P.play('Dance_Loop', .3); }, 900);
+  setTimeout(() => endStage(true), 3600);
 }
-function timeUp() {
-  if (roundOver) return; roundOver = true; mode = 'ko'; shout('TIME!');
-  const pf = P.hp / P.maxHp, ef = E.hp / E.maxHp;
-  setTimeout(() => endRound(pf > ef ? 'P' : pf < ef ? 'E' : 'E', false), 1500);
+function playerDown() {
+  if (mode !== 'fight') return; mode = 'ko'; slowmo = .25; slowT = 1.6; sfx.ko(); shout('K.O.', '#ff2d95');
+  setTimeout(() => { for (const e of enemies) if (e.alive) { e.state = 'win'; e.play('Dance_Loop', .3); } }, 900);
+  setTimeout(() => endStage(false), 3600);
 }
-function endMatch(won) {
+function endStage(won) {
   mode = 'result'; $('pad').style.display = 'none'; $('hud').style.display = 'none'; $('keys').classList.remove('on');
-  let coins = won ? 40 + rival.lvl * 25 : 10 + matchStats.hits * 2;
-  const lines = [];
-  lines.push(won ? `You beat ${rival.name}! +${won ? 40 + rival.lvl * 25 : 0}` : `${rival.name} won this time. +${coins}`);
-  if (won && matchStats.perfectRounds) { const b = 30 * matchStats.perfectRounds; coins += b; lines.push(`Perfect round bonus +${b}`); }
-  if (matchStats.maxCombo >= 3) { const b = matchStats.maxCombo * 5; coins += b; lines.push(`Best combo ${matchStats.maxCombo} hits +${b}`); }
+  const lines = []; let coins;
+  if (won) {
+    coins = 50 + rival.lvl * 30; lines.push(`You took down ${rival.name} and the gang! +${coins}`);
+    if (stats.dmgTaken === 0) { coins += 60; lines.push('Untouchable! No hits taken +60'); }
+  } else { coins = 10 + stats.kos * 6; lines.push(`${stats.kos} enemies down before they got you. +${coins}`); }
+  if (stats.maxCombo >= 3) { const b = stats.maxCombo * 5; coins += b; lines.push(`Best combo ${stats.maxCombo} hits +${b}`); }
   save.coins += coins; if (won) { save.stage++; save.wins++; } persist(); sfx.coin();
   const champ = won && save.stage >= RIVALS.length;
-  $('resTitle').textContent = champ ? 'CITY CHAMPION' : won ? 'YOU WIN' : 'YOU LOSE';
+  $('resTitle').textContent = champ ? 'CITY CHAMPION' : won ? 'STAGE CLEAR' : 'YOU GOT JUMPED';
   $('resTitle').style.color = won ? '#ffc83d' : '#ff2d95';
-  $('resBody').innerHTML = lines.map(l => `<div class="res">${l}</div>`).join('') + `<div class="coins" style="margin-top:10px">Total coins: ${save.coins}</div>` + (won ? '' : '<div class="sub">Upgrade and try again. You are close!</div>');
+  $('resBody').innerHTML = lines.map(l => `<div class="res">${l}</div>`).join('') + `<div class="coins" style="margin-top:10px">Total coins: ${save.coins}</div>` + (won ? '' : '<div class="sub">Upgrade your Health and Power and go back for revenge.</div>');
   if (champ) { save.stage = 0; persist(); }
   showScreen('sResult');
 }
 
-/* ================= AI ================= */
-let aiT = 0;
+/* ================= enemy AI: two attack at once, the rest circle and wait their turn ================= */
 function aiThink(dt) {
-  if (mode !== 'fight') { E.walk = 0; E.blocking = false; return; }
-  const lv = rival.lvl; aiT -= dt; if (aiT > 0) return;
-  aiT = rnd(.35, .6) - lv * .03;
-  const d = Math.abs(P.x - E.x), dir = Math.sign(P.x - E.x);
-  E.blocking = false;
-  const threat = P.state === 'attack' || balls.some(b => b.owner === P);
-  if (threat && Math.random() < .15 + lv * .08) { E.blocking = true; E.walk = 0; aiT = .4; return; }
-  if (E.meter >= 1 && d > 2.4 && Math.random() < .5) { E.walk = 0; E.attack('spec'); return; }
-  if (d > 1.5) { E.walk = dir * (Math.random() < .85 ? 1 : -.5); return; }
-  E.walk = 0;
-  const r = Math.random();
-  if (r < .45 + lv * .05) { const k = pick(['jab', 'jab', 'cross', 'kick']); E.attack(k); if (k === 'jab' && Math.random() < .3 + lv * .07) setTimeout(() => E.attack('cross'), 260); }
-  else if (r < .7) E.walk = -dir;
+  if (mode !== 'fight') { for (const e of enemies) { if (e.state !== 'win') { e.walk = 0; e.blocking = false; } } return; }
+  const lv = rival.lvl;
+  const active = enemies.filter(e => e.alive && !e.entering).sort((a, b) => Math.abs(a.x - P.x) - Math.abs(b.x - P.x));
+  const maxAggro = lv >= 4 ? 3 : 2;
+  active.forEach((e, i) => {
+    e.aiT -= dt;
+    const d = Math.abs(P.x - e.x), dir = Math.sign(P.x - e.x), aggro = i < maxAggro || e.boss;
+    // react to the player's attacks between decisions
+    if ((P.state === 'attack' || P.state === 'spec') && d < 2 && e.state !== 'attack' && !e.blockRolled) {
+      e.blockRolled = true; if (Math.random() < (e.boss ? .3 : .12) + lv * .05) { e.blocking = true; e.walk = 0; e.aiT = .45; }
+    }
+    if (P.state !== 'attack' && P.state !== 'spec') e.blockRolled = false;
+    if (e.aiT > 0) return;
+    e.aiT = rnd(.22, .45) - lv * .015; e.blocking = false;
+    if (!aggro) { // hold back at a distance, stepping in and out
+      const want = 2.6 + (i - maxAggro) * .7; e.walk = d > want + .4 ? dir * .7 : d < want - .4 ? -dir * .6 : 0; return;
+    }
+    if (e.boss && e.meter >= 1 && d > 2.2 && Math.random() < .6) { e.walk = 0; e.attack('spec'); return; }
+    if (d > 1.35) { e.walk = dir; return; }
+    e.walk = 0;
+    if (P.state === 'hit' || Math.random() < .72 + lv * .03) {
+      const k = pick(['jab', 'jab', 'cross', 'kick']); e.attack(k);
+      if (k === 'jab' && Math.random() < .35 + lv * .06) setTimeout(() => e.attack('cross'), 230);
+      if (e.boss) e.meter = Math.min(1, e.meter + .12);
+    } else if (Math.random() < .5) e.walk = -dir * .8;
+  });
+  for (const e of enemies) if (e.entering) { e.walk = Math.sign(P.x - e.x); if (Math.abs(e.x) <= ARENA - .2 || Math.abs(P.x - e.x) < 5) e.entering = false; }
+  // a wave ends when everyone in it is down
+  if (enemies.length && enemies.every(e => !e.alive)) { if (!bossOut || waveNo < waves.length) { if (!waveTO) waveTO = setTimeout(() => { waveTO = null; nextWave(); }, 900); } }
 }
+let waveTO = null;
 
 /* ================= input ================= */
 const keys = { left: false, right: false };
 function bindHold(id, on, off) {
   const el = $(id);
   el.addEventListener('pointerdown', e => { e.preventDefault(); audio(); el.setPointerCapture(e.pointerId); el.classList.add('down'); on(); });
-  const end = e => { el.classList.remove('down'); off && off(); };
+  const end = () => { el.classList.remove('down'); off && off(); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end);
 }
 bindHold('bLeft', () => keys.left = true, () => keys.left = false);
@@ -450,17 +478,14 @@ function playerAttack(k) {
   else P.attack(k);
 }
 addEventListener('keydown', e => {
-  audio(); if (e.repeat) return;
-  const k = e.key.toLowerCase();
-  if (k === 'a' || k === 'arrowleft') keys.left = true;
-  if (k === 'd' || k === 'arrowright') keys.right = true;
+  audio(); if (e.repeat) return; const k = e.key.toLowerCase();
+  if (k === 'a' || k === 'arrowleft') keys.left = true; if (k === 'd' || k === 'arrowright') keys.right = true;
   if (k === 'j') playerAttack('punch'); if (k === 'k') playerAttack('kick'); if (k === 'i') playerAttack('spec');
   if (k === 'l' && P) P.blocking = true;
 });
 addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
-  if (k === 'a' || k === 'arrowleft') keys.left = false;
-  if (k === 'd' || k === 'arrowright') keys.right = false;
+  if (k === 'a' || k === 'arrowleft') keys.left = false; if (k === 'd' || k === 'arrowright') keys.right = false;
   if (k === 'l' && P) P.blocking = false;
 });
 
@@ -468,7 +493,7 @@ addEventListener('keyup', e => {
 function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id); }
 function renderLadder() {
   const cur = Math.min(save.stage, RIVALS.length - 1);
-  $('ladderTitle').textContent = `NEXT UP: ${RIVALS[cur].name.toUpperCase()}`;
+  $('ladderTitle').textContent = `STAGE ${cur + 1}: ${RIVALS[cur].name.toUpperCase()}'S GANG`;
   $('ladderCoins').textContent = `${save.coins} coins  ·  "${RIVALS[cur].line}"`;
   $('ladder').innerHTML = RIVALS.map((r, i) => `<div class="rung ${i < save.stage ? 'done' : i === cur ? 'now' : ''}"><i style="background:#${r.glow.toString(16).padStart(6, '0')};box-shadow:0 0 10px #${r.glow.toString(16).padStart(6, '0')}"></i>${r.name}</div>`).join('');
   $('ups').innerHTML = UPS.map(u => { const c = upCost(u.id), lv = save.up[u.id], max = lv >= 6;
@@ -476,68 +501,73 @@ function renderLadder() {
   for (const b of document.querySelectorAll('.up')) b.onclick = () => { const id = b.dataset.id, c = upCost(id); if (save.coins >= c && save.up[id] < 6) { save.coins -= c; save.up[id]++; persist(); sfx.coin(); renderLadder(); } };
 }
 $('goTitle').onclick = () => { audio(); sfx.coin(); renderLadder(); showScreen('sLadder'); mode = 'menu'; };
-$('goFight').onclick = () => { audio(); startMatch(); };
+$('goFight').onclick = () => { audio(); startStage(); };
 $('goNext').onclick = () => { renderLadder(); showScreen('sLadder'); mode = 'menu'; };
 
 /* ================= loop ================= */
 const clock = new THREE.Clock();
-let ghostP = 1, ghostE = 1;
+let ghostP = 1, ghostE = 1, hudTarget = null;
 function frame() {
   requestAnimationFrame(frame);
-  let dt = Math.min(clock.getDelta(), .05);
-  const realDt = dt;
+  let dt = Math.min(clock.getDelta(), .05); const realDt = dt;
   if (hitstop > 0) { hitstop -= dt; dt = 0; }
+  if (slowT > 0) { slowT -= realDt; if (slowT <= 0) slowmo = 1; }
   dt *= slowmo;
-  if (P && E) {
-    if (mode === 'fight') {
-      P.walk = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-      timer -= dt; if (timer <= 0) { timer = 0; timeUp(); }
-    } else if (mode !== 'ko') { P.walk = 0; }
-    if (mode === 'ko') { P.walk = 0; E.walk = 0; P.blocking = false; E.blocking = false; }
+  if (P) {
+    P.walk = mode === 'fight' ? (keys.right ? 1 : 0) - (keys.left ? 1 : 0) : 0;
+    if (mode !== 'fight') P.blocking = false;
     aiThink(dt);
-    P.update(dt, E); E.update(dt, P);
+    P.update(dt); for (const e of enemies) e.update(dt);
+    for (const e of enemies) if (e.gone) e.dispose();
+    enemies = enemies.filter(e => !e.gone);
     updateBalls(dt);
-    // HUD
-    const pf = P.hp / P.maxHp, ef = E.hp / E.maxHp;
+    // HUD: your health, and the boss (or the nearest enemy)
+    const boss = enemies.find(e => e.boss && e.alive);
+    const tgt = boss || nearestEnemy() || hudTarget; if (tgt !== hudTarget) { hudTarget = tgt; ghostE = tgt ? tgt.hp / tgt.maxHp : 0; }
+    const pf = P.hp / P.maxHp, ef = tgt ? tgt.hp / tgt.maxHp : 0;
     ghostP += (pf - ghostP) * Math.min(1, realDt * 2.5); ghostE += (ef - ghostE) * Math.min(1, realDt * 2.5);
     $('hpP').children[1].style.transform = `scaleX(${pf})`; $('hpP').children[0].style.transform = `scaleX(${ghostP})`;
     $('hpE').children[1].style.transform = `scaleX(${ef})`; $('hpE').children[0].style.transform = `scaleX(${ghostE})`;
-    $('timer').textContent = Math.ceil(timer);
+    $('nameE').textContent = tgt ? tgt.name : '';
+    const left = enemies.filter(e => e.alive).length;
+    $('timer').textContent = mode === 'fight' || mode === 'ko' ? (bossOut ? 'BOSS' : `${waveNo}/${waves.length}`) : '';
+    $('timer').style.fontSize = '30px';
+    $('pipsP').textContent = ''; $('pipsE').textContent = left > 1 ? `x${left}` : '';
     $('meter').style.width = P.meter * 100 + '%';
     $('meterWrap').classList.toggle('full', P.meter >= 1); $('bSpecial').classList.toggle('ready', P.meter >= 1);
-    // camera follows the fight
-    const mid = (P.x + E.x) / 2, sep = Math.abs(P.x - E.x);
+    // camera frames you and the enemies close to you
+    let lo = P.x, hi = P.x;
+    for (const e of enemies) if (e.alive && Math.abs(e.x - P.x) < 6) { lo = Math.min(lo, e.x); hi = Math.max(hi, e.x); }
+    if (mode === 'title' || mode === 'menu') { lo = -2.4; hi = 2.4; }
+    const mid = (lo + hi) / 2, sep = hi - lo;
     const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
-    let dist = (sep / 2 + 1.1) / Math.tan(hfov / 2); dist = clamp(dist, 3.6, 12);
-    if (mode === 'ko') dist = Math.max(3.6, dist * .9);
+    const dist = clamp((sep / 2 + 1.1) / Math.tan(hfov / 2), 3.8, 10.5);
     camPos.lerp(new THREE.Vector3(mid, 1.55 + dist * .08, dist), Math.min(1, realDt * 3));
     camLook.lerp(new THREE.Vector3(mid, 1.15, 0), Math.min(1, realDt * 4));
-  } else {
-    // title orbit
-    const t = performance.now() / 1000;
-    camPos.set(Math.sin(t * .15) * 6, 2.4, 7 + Math.cos(t * .15) * 1.5); camLook.set(0, 1.6, -3);
   }
   camera.position.copy(camPos);
   if (shake > 0) { camera.position.x += rnd(-shake, shake); camera.position.y += rnd(-shake, shake); shake = Math.max(0, shake - realDt * 1.2); }
   camera.lookAt(camLook);
-  // world motion
   const rp = rain.geometry.attributes.position.array;
   for (let i = 0; i < rp.length; i += 6) { rp[i + 1] -= realDt * 16; rp[i + 4] -= realDt * 16; if (rp[i + 4] < 0) { rp[i + 1] += 14; rp[i + 4] += 14; } }
   rain.geometry.attributes.position.needsUpdate = true;
+  rain.position.x = camLook.x;
   const tt = performance.now() / 1000;
-  signs.forEach((s, i) => { s.material.opacity = (Math.sin(tt * (7 + i) + i) > -.92 ? 1 : .25); s.material.transparent = true; });
+  signs.forEach((s, i) => { s.material.opacity = Math.sin(tt * (7 + i) + i) > -.92 ? 1 : .25; });
   rimPink.intensity = 12 + Math.sin(tt * 2) * 3; rimCyan.intensity = 12 + Math.cos(tt * 2.3) * 3;
+  rimPink.position.x = camLook.x + 5; rimCyan.position.x = camLook.x - 5; key.position.x = camLook.x + 3; key.target.position.x = camLook.x;
   updateSparks(realDt * (slowmo < 1 ? .5 : 1));
   composer.render();
 }
 
 /* ================= boot ================= */
 resize();
+scene.add(key.target);
 function onModel(g) {
   GLTF = g; $('loading').style.display = 'none';
-  // two fighters posing on the title screen
   rival = RIVALS[Math.min(save.stage, RIVALS.length - 1)];
-  makeFighters(); P.x = -1.1; E.x = 1.1; P.play('Idle_Loop'); E.play('Idle_Loop');
+  makePlayer(-1.1);
+  const a = spawnEnemy(false, 1); a.x = 1.1; a.entering = false;
   frame();
 }
 const fail = err => { $('loading').textContent = 'Could not load fighters'; console.error(err); };
@@ -548,4 +578,4 @@ new GLTFLoader().load('./models/fighter.glb', onModel, undefined, () => {
     new GLTFLoader().parse(buf.buffer, './', onModel, fail);
   }).catch(fail);
 });
-window.__ko = { get P() { return P; }, get E() { return E; }, get mode() { return mode; }, save, KICK, startMatch, playerAttack };
+window.__ko = { get P() { return P; }, get enemies() { return enemies; }, get mode() { return mode; }, save, startStage, playerAttack };
