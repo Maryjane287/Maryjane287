@@ -31,3 +31,9 @@ h1{font-size:38pt;margin:.2in 0 .05in;color:#b5332b;line-height:1.05;font-weight
 .micon{position:absolute;width:1.05in;border-radius:50%;border:4px solid #b5332b;background:#fff}
 .mstart{left:-.95in;top:-.25in}.mend{right:-.95in;bottom:-.25in}
 .frame{margin:.3in auto 0;width:6in;height:5in;border:.1in solid #b5332b;border-radius:.3in;outline:.05in dashed #3f6b4a;outline-offset:.12in}
+
+.spot{padding-top:.45in}.spot h2{margin-bottom:.05in}.spot .lead{font-size:14pt;margin:.02in 0 .1in}
+.spotimg{display:block;margin:.06in auto;height:3.35in;border-radius:.15in;border:.05in solid #b5332b}
+.colpage{background:#fff}.col{text-align:center;padding-top:.35in}.col h2{font-size:28pt;color:#b5332b;margin:0 0 .1in;font-weight:600}
+.colimg{width:7.4in;height:7.4in;object-fit:contain}
+.ansimg{width:3.6in;border-radius:.12in;margin-top:.1in}
