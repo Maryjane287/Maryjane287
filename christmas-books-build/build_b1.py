@@ -74,7 +74,7 @@ page('<div class="act spot"><h2>Spot the Difference</h2><p class="lead">Christma
 page('<div class="col"><h2>Colour Me In!</h2><img class="colimg" src="b1/b1-col1.jpg"></div>','plain colpage')
 page('<div class="col"><h2>Colour Me In!</h2><img class="colimg" src="b1/b1-col2.jpg"></div>','plain colpage')
 page('<div class="act"><h2>My Family at Christmas</h2><p class="lead">Draw everyone in your family. Don\'t forget the baby (or the cat)!</p><div class="frame"></div></div>','plain')
-page('<div class="act"><h2>Answers</h2><p class="lead">Story questions: 1. To take the baby back, or borrow him until January. 2. One of his tiny socks. 3. Bean sneezed! 4. Juniper singing Jingle Bells. 6. Juniper.</p><p class="lead">Spot the difference: the big stocking, the chocolate coin, a bauble on the tree, a bow on a present, and Juniper's hair bobble.</p><img class="ansimg" src="b1/spot_ans.jpg"></div>','plain')
+page('<div class="act"><h2>Answers</h2><p class="lead">Story questions: 1. To take the baby back, or borrow him until January. 2. One of his tiny socks. 3. Bean sneezed! 4. Juniper singing Jingle Bells. 6. Juniper.</p><p class="lead">Spot the difference: the big stocking, the chocolate coin, a bauble on the tree, a bow on a present, and Juniper&#39;s hair bobble.</p><img class="ansimg" src="b1/spot_ans.jpg"></div>','plain')
 page('<div class="act"><h2>More Fernwhistle Tales</h2><p class="lead">Look out for <b>Two Santas and a Dog Called Meatball</b>, a funny, cosy Christmas story about moving house, a very big dog, and a dad who will do anything for his boy.</p></div>','plain')
 while len(pages)%2: page('','plain')
 css=open('b1.css').read()
