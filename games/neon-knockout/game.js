@@ -533,11 +533,19 @@ function frame() {
 
 /* ================= boot ================= */
 resize();
-new GLTFLoader().load('./models/fighter.glb', g => {
+function onModel(g) {
   GLTF = g; $('loading').style.display = 'none';
   // two fighters posing on the title screen
   rival = RIVALS[Math.min(save.stage, RIVALS.length - 1)];
   makeFighters(); P.x = -1.1; E.x = 1.1; P.play('Idle_Loop'); E.play('Idle_Loop');
   frame();
-}, undefined, err => { $('loading').textContent = 'Could not load fighters'; console.error(err); });
+}
+const fail = err => { $('loading').textContent = 'Could not load fighters'; console.error(err); };
+// The artifact viewer cannot serve .glb files, so there the model comes base64-encoded in a .js module.
+new GLTFLoader().load('./models/fighter.glb', onModel, undefined, () => {
+  import('./models/fighter-data.js').then(m => {
+    const bin = atob(m.default), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    new GLTFLoader().parse(buf.buffer, './', onModel, fail);
+  }).catch(fail);
+});
 window.__ko = { get P() { return P; }, get E() { return E; }, get mode() { return mode; }, save, KICK, startMatch, playerAttack };
