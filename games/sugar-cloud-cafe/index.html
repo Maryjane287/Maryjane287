@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sugar Cloud Café</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sweet, giggly, cosy. IDEA: a bubble tea café floating on a cloud.
+   PICTURE: the whole game canvas. COLOUR: candy pink sky, lilac, cream counter, gold coins.
+   TYPE: Baloo 2. LAYOUT: portrait 9:16 stage, letterboxed on wide screens. */
+html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 30%,#ffd6ea,#c9b6ff 70%,#9d8cf0);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{display:block;position:absolute;left:0;top:0;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+{
+const W = 540, H = 960;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let scale = 1, offX = 0, offY = 0, dpr = 1;
+const FONT = '"Baloo 2", "Trebuchet MS", sans-serif';
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  scale = Math.min(innerWidth / W, innerHeight / H);
+  offX = (innerWidth - W * scale) / 2; offY = (innerHeight - H * scale) / 2;
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- data ---------- */
+const TEAS = {
+  strawberry: { name: 'Strawberry', col: '#ff8fb3', dark: '#e0607f' },
+  taro:       { name: 'Taro',       col: '#b996ec', dark: '#8a64c9' },
+  matcha:     { name: 'Matcha',     col: '#9bd46e', dark: '#6aa641' },
+  mango:      { name: 'Mango',      col: '#ffc44d', dark: '#e89b17' },
+  blueberry:  { name: 'Blueberry',  col: '#7f9cff', dark: '#5470e0' },
+  brownsugar: { name: 'Brown Sugar',col: '#d39a64', dark: '#a86c37' },
+};
+const PEARLS = {
+  tapioca: { name: 'Pearls',  cols: ['#4a2c1d', '#5c3624', '#3b2216'] },
+  rainbow: { name: 'Rainbow', cols: ['#ff6f91', '#ffc75f', '#6fe3a8', '#6fb8ff', '#c38dff'] },
+  popping: { name: 'Popping', cols: ['#ff4f6d', '#ff7a8f', '#ff3355'] },
+};
+const TOPS = {
+  cream:     { name: 'Cream' },
+  sprinkles: { name: 'Sprinkles' },
+  star:      { name: 'Star' },
+};
+const UNLOCKS = {
+  1: { teas: ['strawberry', 'taro'], pearls: ['tapioca'], tops: [] },
+  2: { teas: ['matcha'], tops: ['cream'] },
+  3: { teas: ['mango'], pearls: ['rainbow'] },
+  4: { layered: true },
+  5: { teas: ['blueberry'], tops: ['sprinkles'] },
+  6: { teas: ['brownsugar'], pearls: ['popping'] },
+  7: { tops: ['star'] },
+};
+const DECOR = [
+  { id: 'lights', name: 'Fairy lights', cost: 60,  tip: .10, pat: 0 },
+  { id: 'plant',  name: 'Happy plant',  cost: 90,  tip: 0,   pat: .10 },
+  { id: 'neon',   name: 'Neon heart',   cost: 160, tip: .10, pat: 0 },
+  { id: 'cat',    name: 'Café cat',     cost: 240, tip: .05, pat: .15 },
+  { id: 'chand',  name: 'Chandelier',   cost: 400, tip: .20, pat: 0 },
+];
+const SPECIES = ['cat', 'bunny', 'bear', 'frog', 'panda', 'fox'];
+const FUR = ['#ffd1dc', '#fff1c1', '#c8f0d8', '#cfe3ff', '#ffe0c7', '#e8d7ff', '#ffffff', '#f6c7a8'];
+const NAMES = ['Chris', 'Mia', 'Leo', 'Emma', 'Sam', 'Ruby', 'Oscar', 'Luna', 'Max', 'Ivy', 'Theo', 'Zoe'];
+
+/* ---------- save ---------- */
+let save = { coins: 0, day: 1, decor: [], best: 0, served: 0 };
+try { const s = JSON.parse(localStorage.getItem('sugarcloud') || 'null'); if (s) save = Object.assign(save, s); } catch (e) {}
+function persist() { try { localStorage.setItem('sugarcloud', JSON.stringify(save)); } catch (e) {} }
+
+function available(day) {
+  const a = { teas: [], pearls: [], tops: [], layered: false };
+  for (let d = 1; d <= day; d++) {
+    const u = UNLOCKS[d]; if (!u) continue;
+    if (u.teas) a.teas.push(...u.teas);
+    if (u.pearls) a.pearls.push(...u.pearls);
+    if (u.tops) a.tops.push(...u.tops);
+    if (u.layered) a.layered = true;
+  }
+  return a;
+}
+const has = id => save.decor.includes(id);
+const tipBonus = () => DECOR.filter(d => has(d.id)).reduce((s, d) => s + d.tip, 0);
+const patBonus = () => DECOR.filter(d => has(d.id)).reduce((s, d) => s + d.pat, 0);
+
+/* ---------- audio ---------- */
+let ac = null, pourNode = null, pourGain = null;
+function audio() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (ac && ac.state === 'suspended') ac.resume();
+}
+function tone(f, d = .12, type = 'sine', v = .15, slide = 0, delay = 0) {
+  if (!ac) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f + slide), t + d);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + .02);
+}
+const sfx = {
+  plop()   { tone(420, .09, 'sine', .2, -260); tone(300, .08, 'sine', .12, -150, .05); },
+  pop()    { tone(880, .07, 'triangle', .14, 600); },
+  coin()   { tone(1320, .08, 'square', .06); tone(1760, .14, 'square', .06, 0, .07); },
+  perfect(){ [523, 659, 784, 1047].forEach((f, i) => tone(f, .18, 'triangle', .13, 0, i * .07)); },
+  good()   { tone(660, .12, 'triangle', .12); tone(880, .14, 'triangle', .1, 0, .08); },
+  sad()    { tone(330, .25, 'sawtooth', .06, -140); },
+  tap()    { tone(600, .05, 'triangle', .08); },
+  splash() { tone(200, .2, 'sawtooth', .07, -120); tone(900, .1, 'triangle', .06, -500, .05); },
+  seal()   { tone(240, .06, 'square', .08); tone(500, .1, 'triangle', .1, 300, .06); },
+};
+function pourSound(on) {
+  if (!ac) return;
+  if (on && !pourNode) {
+    const len = ac.sampleRate * 1, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * .5;
+    pourNode = ac.createBufferSource(); pourNode.buffer = buf; pourNode.loop = true;
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 1.2;
+    pourGain = ac.createGain(); pourGain.gain.value = .07;
+    pourNode.connect(bp); bp.connect(pourGain); pourGain.connect(ac.destination); pourNode.start();
+    pourNode._bp = bp;
+  } else if (!on && pourNode) {
+    pourGain.gain.setTargetAtTime(0, ac.currentTime, .03);
+    const n = pourNode; setTimeout(() => { try { n.stop(); } catch (e) {} }, 150); pourNode = null;
+  }
+}
+
+/* ---------- helpers ---------- */
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => 1 - Math.pow(1 - t, 3);
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function text(s, x, y, size, col, align = 'center', weight = 800, stroke = null, sw = 6) {
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  if (stroke) { ctx.lineJoin = 'round'; ctx.lineWidth = sw; ctx.strokeStyle = stroke; ctx.strokeText(s, x, y); }
+  ctx.fillStyle = col; ctx.fillText(s, x, y);
+}
+
+/* ---------- game state ---------- */
+let scene = 'title';  // title, play, summary
+let T = 0;
+const CUP = { cx: 270, top: 486, h: 246, wTop: 168, wBot: 128 };
+let cup, order, cust, queue, dayStats, combo, particles = [], floaters = [], buttons = [], pointer = { down: false, id: null, btn: null };
+let pouring = null, pourTail = 0, shake = 0, coinShown = save.coins, hint = '', hintTarget = null, flash = 0;
+let summary = null, avail, zone = false, rush = false;
+
+function newCup() {
+  cup = { layers: [], pearls: null, pearlBalls: [], top: null, topAnim: 0, spilled: false, sealed: 0, x: 0, y: 0, slide: 1, fly: 0 };
+}
+function level() { return cup.layers.reduce((s, l) => s + l.amt, 0); }
+
+function makeOrder() {
+  const a = avail, layered = a.layered && Math.random() < Math.min(.25 + save.day * .04, .55);
+  const layers = [];
+  if (layered) {
+    const t1 = pick(a.teas); let t2 = pick(a.teas); while (t2 === t1 && a.teas.length > 1) t2 = pick(a.teas);
+    const l1 = rnd(.3, .45), l2 = rnd(.72, .9);
+    layers.push({ tea: t1, target: l1 }, { tea: t2, target: l2 });
+  } else layers.push({ tea: pick(a.teas), target: rnd(.55, .9) });
+  return {
+    layers,
+    pearls: a.pearls.length && Math.random() < .75 ? pick(a.pearls) : null,
+    top: a.tops.length && Math.random() < .55 ? pick(a.tops) : null,
+  };
+}
+function makeCustomer(i) {
+  return { species: pick(SPECIES), fur: pick(FUR), name: pick(NAMES), x: -120, mood: 'wait', blink: rnd(1, 4), hop: 0, i, vip: (save.day >= 2 || i >= 4) && Math.random() < .16 };
+}
+function startDay() {
+  avail = available(save.day);
+  const n = Math.min(5 + save.day, 12);
+  queue = Array.from({ length: n }, (_, i) => makeCustomer(i));
+  dayStats = { served: 0, happy: 0, perfect: 0, coins: 0, total: n, best: 0 };
+  combo = 0; newCup(); nextCustomer(); scene = 'play';
+}
+function nextCustomer() {
+  cust = queue.shift() || null;
+  if (!cust) { endDay(); return; }
+  order = makeOrder();
+  const p = Math.max(15, 32 - save.day * 1.3) * (1 + patBonus()) + order.layers.length * 4 + (order.pearls ? 2 : 0) + (order.top ? 2 : 0);
+  cust.patMax = p; cust.pat = p; cust.state = 'enter'; cust.x = -130;
+}
+function endDay() {
+  const pct = dayStats.happy / dayStats.total;
+  const stars = pct >= .9 ? 3 : pct >= .6 ? 2 : 1;
+  const nextU = UNLOCKS[save.day + 1];
+  summary = { stars, stats: dayStats, unlock: nextU, t: 0, day: save.day };
+  save.day++; save.served += dayStats.served; persist();
+  scene = 'summary';
+}
+
+/* ---------- evaluation ---------- */
+function evaluate() {
+  const res = { q: 1, wrong: false, notes: [], err: 0 };
+  const merged = cup.layers;
+  if (merged.length !== order.layers.length || merged.some((l, i) => l.tea !== order.layers[i].tea)) {
+    res.wrong = true; res.q = 0; res.notes.push('Wrong flavour!'); return res;
+  }
+  let cum = 0;
+  merged.forEach((l, i) => {
+    cum += l.amt;
+    const err = Math.abs(cum - order.layers[i].target); res.err = Math.max(res.err, err);
+    const q = err < .035 ? 1 : err < .08 ? .7 : err < .14 ? .4 : .1;
+    res.q = Math.min(res.q, q);
+  });
+  if (cup.spilled) { res.q = Math.min(res.q, .1); res.notes.push('Messy cup!'); }
+  if ((cup.pearls || null) !== order.pearls) { res.q = Math.min(res.q, .3); res.notes.push(order.pearls ? 'Where are my pearls?' : 'I said no pearls!'); }
+  if ((cup.top || null) !== order.top) { res.q = Math.min(res.q, .3); res.notes.push(order.top ? 'Forgot my topping!' : 'No topping, please!'); }
+  return res;
+}
+function serve() {
+  if (!cust || cust.state !== 'wait' || cup.sealed || !cup.layers.length) return;
+  cup.sealed = .001; sfx.seal(); stopPour();
+}
+function finishServe() {
+  const r = evaluate();
+  let rating = r.wrong ? 'wrong' : r.q >= 1 ? 'perfect' : r.q >= .7 ? 'great' : r.q >= .4 ? 'good' : 'meh';
+  const base = 8 + order.layers.length * 3 + (order.pearls ? 3 : 0) + (order.top ? 3 : 0);
+  const patFrac = cust.pat / cust.patMax;
+  let pay = 0;
+  if (rating === 'wrong') { pay = 2; combo = 0; }
+  else {
+    pay = Math.round(base * (.4 + r.q) + patFrac * 6);
+    if (rating === 'perfect' || rating === 'great') combo++; else combo = 0;
+    if (combo > 1) pay = Math.round(pay * (1 + .2 * Math.min(combo - 1, 10)));
+    pay = Math.round(pay * (1 + tipBonus()));
+    if (cust.vip) { pay *= 3; floaters.push({ s: 'VIP x3!', x: 270, y: 450, c: '#ffd447', t: -.3, size: 40 }); }
+    if (combo >= 5) {
+      pay *= 2;
+      if (!rush) { rush = true; floaters.push({ s: 'SUGAR RUSH!', x: 270, y: 520, c: '#ff4fa3', t: -.45, size: 56 }); [523, 659, 784, 988, 1175, 1319].forEach((f, i) => tone(f, .15, 'square', .05, 0, .5 + i * .06)); }
+    }
+  }
+  if (combo < 5) rush = false;
+  dayStats.served++; dayStats.coins += pay;
+  if (rating === 'perfect' || rating === 'great') dayStats.happy++;
+  if (rating === 'perfect') dayStats.perfect++;
+  dayStats.best = Math.max(dayStats.best, combo);
+  save.best = Math.max(save.best, combo);
+  save.coins += pay; persist();
+  cust.mood = rating; cust.state = 'react'; cust.reactT = 0; cust.say = r.notes[0] || pick({
+    perfect: ['PERFECT!', 'Oh my gosh, yes!', 'Best tea ever!', 'I could cry!'],
+    great: ['So yummy!', 'Lovely, thanks!', 'Mmm, nice!'],
+    good: ['It\'s okay...', 'Not bad!', 'Hmm, fine.'],
+    meh: ['Eh...', 'Is this it?', 'Hmm.'],
+  }[rating] || ['...']);
+  const label = { perfect: 'PERFECT!', great: 'GREAT!', good: 'GOOD', meh: 'MEH', wrong: 'OOPS!' }[rating];
+  const lc = { perfect: '#ffcf3f', great: '#7be0a0', good: '#9fd0ff', meh: '#c9b8d8', wrong: '#ff6b81' }[rating];
+  floaters.push({ s: label, x: 270, y: 330, c: lc, t: 0, size: rating === 'perfect' ? 64 : 50 });
+  if (!r.wrong) { const acc = clamp(Math.round(100 - r.err * 300), 0, 100); floaters.push({ s: acc >= 99 ? '100% bullseye!' : acc >= 90 ? `${acc}%  so close!` : `${acc}% accurate`, x: 270, y: 600, c: '#fff', t: -.2, size: 30 }); }
+  if (combo > 1) floaters.push({ s: `Combo x${combo}`, x: 270, y: 390, c: '#ff8fc0', t: -.15, size: 34 });
+  if (rating === 'perfect') { sfx.perfect(); flash = .5; burst(cust.x, 250, 40, ['#ffcf3f', '#ff8fc0', '#fff']); hearts(cust.x, 220, 8); shake = 8; }
+  else if (rating === 'great') { sfx.good(); hearts(cust.x, 220, 4); }
+  else if (rating === 'wrong') { sfx.sad(); shake = 10; }
+  else sfx.tap();
+  for (let i = 0; i < Math.min(12, 3 + Math.floor(pay / 4)); i++) particles.push({ kind: 'coin', x: cust.x + rnd(-30, 30), y: 260 + rnd(-20, 20), vx: rnd(-200, 200), vy: rnd(-420, -150), t: 0, delay: i * .04, home: false });
+}
+
+/* ---------- particles ---------- */
+function burst(x, y, n, cols) { for (let i = 0; i < n; i++) { const a = rnd(0, Math.PI * 2), s = rnd(120, 480); particles.push({ kind: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 120, t: 0, life: rnd(.5, 1), c: pick(cols), r: rnd(3, 7) }); } }
+function hearts(x, y, n) { for (let i = 0; i < n; i++) particles.push({ kind: 'heart', x: x + rnd(-40, 40), y, vx: rnd(-40, 40), vy: rnd(-160, -90), t: 0, life: rnd(1, 1.6), r: rnd(9, 16) }); }
+
+/* ---------- input ---------- */
+function toLogical(e) { return { x: (e.clientX - offX) / scale, y: (e.clientY - offY) / scale }; }
+function hit(p) { for (let i = buttons.length - 1; i >= 0; i--) { const b = buttons[i]; if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return b; } return null; }
+cv.addEventListener('pointerdown', e => {
+  audio(); e.preventDefault();
+  const p = toLogical(e); const b = hit(p);
+  pointer.down = true; pointer.id = e.pointerId; pointer.btn = b;
+  if (scene === 'title') { startDay(); sfx.pop(); return; }
+  if (!b) return;
+  b.press = 1;
+  if (b.kind === 'tea') startPour(b.id);
+  else if (b.onTap) b.onTap();
+});
+const up = e => { if (e.pointerId !== pointer.id) return; pointer.down = false; pointer.btn = null; stopPour(); };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointermove', e => {
+  if (!pointer.down || !pouring) return;
+  const b = hit(toLogical(e)); if (!b || b.kind !== 'tea' || b.id !== pouring) stopPour();
+});
+
+function canWork() { return scene === 'play' && cust && cust.state === 'wait' && !cup.sealed && cup.slide <= 0; }
+function startPour(id) {
+  if (!canWork()) return;
+  if (level() >= 1) { cup.spilled = true; }
+  pouring = id; pourTail = 0; pourSound(true);
+}
+function stopPour() { if (pouring) { pourTail = .09; tailTea = pouring; } pouring = null; pourSound(false); }
+let tailTea = null;
+function addPearls(id) {
+  if (!canWork()) return;
+  if (cup.pearls === id) return;
+  cup.pearls = id; cup.pearlBalls = [];
+  const cols = PEARLS[id].cols, n = id === 'popping' ? 16 : 22;
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / 8), col = i % 8;
+    const tx = CUP.cx - 52 + col * 14.5 + (row % 2) * 7 + rnd(-2, 2), ty = CUP.top + CUP.h - 14 - row * 13 + rnd(-2, 2);
+    cup.pearlBalls.push({ x: tx + rnd(-20, 20), y: CUP.top - 80 - i * 9, tx, ty, vy: 0, c: pick(cols), r: id === 'popping' ? 8 : 7, landed: false });
+  }
+  sfx.plop();
+}
+function addTop(id) {
+  if (!canWork()) return;
+  if (cup.top === id) return;
+  cup.top = id; cup.topAnim = 0; sfx.pop();
+  burst(CUP.cx, CUP.top, 14, ['#fff', '#ffe4f0', '#ffd36e']);
+}
+function binCup() { if (!canWork()) return; sfx.splash(); burst(CUP.cx, CUP.top + 100, 20, cup.layers.length ? [TEAS[cup.layers[0].tea].col, '#fff'] : ['#fff']); newCup(); cup.slide = .6; }
+
+/* ---------- update ---------- */
+function update(dt) {
+  T += dt;
+  if (flash > 0) flash -= dt;
+  if (shake > 0) shake = Math.max(0, shake - dt * 30);
+  coinShown = lerp(coinShown, save.coins, Math.min(1, dt * 6));
+  if (Math.abs(coinShown - save.coins) < .5) coinShown = save.coins;
+
+  if (scene === 'play') {
+    if (cup.slide > 0) cup.slide = Math.max(0, cup.slide - dt * 2.2);
+    // pouring
+    const rate = .34 + Math.min(save.day, 10) * .012;
+    const tea = pouring || (pourTail > 0 ? tailTea : null);
+    if (tea && canWork()) {
+      const amt = rate * dt * (pouring ? 1 : .6);
+      if (pourTail > 0 && !pouring) pourTail -= dt;
+      const L = level();
+      if (L + amt > 1) {
+        if (!cup.spilled) { sfx.splash(); shake = 6; }
+        cup.spilled = true;
+        for (let i = 0; i < 2; i++) particles.push({ kind: 'drop', x: CUP.cx + pick([-1, 1]) * (CUP.wTop / 2 + rnd(0, 6)), y: CUP.top + 4, vx: rnd(-60, 60), vy: rnd(-80, 20), t: 0, life: 1, c: TEAS[tea].col, r: rnd(3, 6) });
+      }
+      const add = Math.max(0, Math.min(amt, 1 - L));
+      const last = cup.layers[cup.layers.length - 1];
+      if (last && last.tea === tea) last.amt += add; else if (add > 0) cup.layers.push({ tea, amt: add });
+      if (Math.random() < dt * 20) particles.push({ kind: 'bub', x: CUP.cx + rnd(-30, 30), y: CUP.top + CUP.h * (1 - level()), vx: rnd(-20, 20), vy: rnd(-60, -20), t: 0, life: rnd(.3, .6), r: rnd(2, 5) });
+      if (pourNode) pourNode._bp.frequency.value = 700 + level() * 900;
+      const tg = order.layers[Math.min(cup.layers.length, order.layers.length) - 1];
+      const nz = !!tg && cup.layers.length <= order.layers.length && Math.abs(level() - tg.target) < .035;
+      if (nz && !zone) { tone(1568, .08, 'triangle', .12); tone(2093, .1, 'triangle', .08, 0, .05); burst(CUP.cx, CUP.top + CUP.h * (1 - tg.target), 10, ['#ffd447', '#fff']); }
+      zone = nz;
+    } else { if (pourTail > 0) pourTail -= dt; zone = false; }
+    // pearls physics
+    for (const b of cup.pearlBalls) {
+      if (b.landed) continue;
+      b.vy += 1800 * dt; b.y += b.vy * dt; b.x = lerp(b.x, b.tx, Math.min(1, dt * 6));
+      if (b.y >= b.ty) { b.y = b.ty; if (Math.abs(b.vy) > 160) { b.vy *= -.35; } else { b.landed = true; b.vy = 0; } }
+    }
+    if (cup.top) cup.topAnim = Math.min(1, cup.topAnim + dt * 4);
+    // seal and fly
+    if (cup.sealed > 0 && cup.sealed < 1) { cup.sealed = Math.min(1, cup.sealed + dt * 3.5); }
+    else if (cup.sealed >= 1) {
+      cup.fly += dt * 2.4;
+      if (cup.fly >= 1 && cust.state === 'wait') finishServe();
+    }
+    // customer
+    if (cust) {
+      cust.blink -= dt; if (cust.blink < -.12) cust.blink = rnd(1.5, 4);
+      if (cust.state === 'enter') { cust.x = lerp(cust.x, 150, Math.min(1, dt * 5)); if (cust.x > 145) { cust.state = 'wait'; cust.x = 150; } }
+      else if (cust.state === 'wait') {
+        if (!cup.sealed) cust.pat -= dt;
+        const f = cust.pat / cust.patMax; cust.mood = f > .5 ? 'wait' : f > .2 ? 'impatient' : 'angry';
+        if (cust.pat <= 0) {
+          cust.state = 'react'; cust.reactT = 0; cust.mood = 'wrong'; cust.say = pick(['Too slow!', 'I\'m off!', 'Hmph!', 'My tea, my tea...']); combo = 0; rush = false; sfx.sad();
+          dayStats.served++; floaters.push({ s: 'TOO SLOW', x: 270, y: 330, c: '#ff6b81', t: 0, size: 46 });
+        }
+      } else if (cust.state === 'react') {
+        cust.reactT += dt; cust.hop = Math.abs(Math.sin(cust.reactT * 9)) * (cust.mood === 'perfect' ? 22 : cust.mood === 'great' ? 12 : 0) * Math.max(0, 1 - cust.reactT / 1.4);
+        if (cust.reactT > 1.5) { cust.state = 'leave'; }
+      } else if (cust.state === 'leave') {
+        cust.x += dt * 700;
+        if (cust.x > 660) { newCup(); cup.slide = 1; nextCustomer(); }
+      }
+    }
+    // hints (first day only)
+    hint = ''; hintTarget = null;
+    if (save.day === 1 && dayStats.served < 2 && cust && cust.state === 'wait' && !cup.sealed) {
+      const L = level(), tgt = order.layers[0].target;
+      if (!cup.layers.length && !pouring) { hint = `Hold ${TEAS[order.layers[0].tea].name} to pour`; hintTarget = 'tea:' + order.layers[0].tea; }
+      else if (pouring) hint = 'Let go at the dotted line!';
+      else if (order.pearls && !cup.pearls) { hint = 'Tap the pearls jar'; hintTarget = 'pearl:' + order.pearls; }
+      else if (L > 0) { hint = 'Tap SERVE!'; hintTarget = 'serve'; }
+      void tgt;
+    }
+  }
+  if (scene === 'summary') summary.t += dt;
+
+  // particles
+  for (const p of particles) {
+    p.t += dt;
+    if (p.kind === 'coin') {
+      if (p.t < p.delay) continue;
+      const tt = p.t - p.delay;
+      if (tt < .45) { p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+      else { p.x = lerp(p.x, 60, Math.min(1, dt * 9)); p.y = lerp(p.y, 36, Math.min(1, dt * 9)); if (Math.hypot(p.x - 60, p.y - 36) < 14 && !p.home) { p.home = true; p.dead = true; sfx.coin(); } }
+      if (tt > 2) p.dead = true;
+    } else {
+      p.vy += (p.kind === 'heart' || p.kind === 'bub' ? -20 : 700) * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.t > p.life) p.dead = true;
+    }
+  }
+  particles = particles.filter(p => !p.dead);
+  for (const f of floaters) f.t += dt;
+  floaters = floaters.filter(f => f.t < 1.3);
+}
+
+/* ---------- drawing: scene ---------- */
+function drawBackground() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#ffc6e0'); g.addColorStop(.45, '#e4c8ff'); g.addColorStop(1, '#b7a4ff');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // drifting clouds
+  for (let i = 0; i < 6; i++) {
+    const x = ((i * 137 + T * (10 + i * 3)) % (W + 240)) - 120, y = 90 + (i * 53) % 220;
+    cloud(x, y, 0.6 + (i % 3) * .25, 'rgba(255,255,255,.55)');
+  }
+}
+function cloud(x, y, s, col) {
+  ctx.fillStyle = col; ctx.beginPath();
+  ctx.arc(x, y, 30 * s, 0, 7); ctx.arc(x + 32 * s, y - 14 * s, 36 * s, 0, 7); ctx.arc(x + 70 * s, y, 28 * s, 0, 7); ctx.arc(x + 36 * s, y + 10 * s, 30 * s, 0, 7);
+  ctx.fill();
+}
+function drawCafe() {
+  // back wall with arch window
+  ctx.fillStyle = '#fff4fa'; rr(20, 80, 500, 330, 40); ctx.fill();
+  const wg = ctx.createLinearGradient(0, 110, 0, 380); wg.addColorStop(0, '#9fd8ff'); wg.addColorStop(1, '#ffd2ea');
+  ctx.save(); rr(300, 110, 200, 250, 100); ctx.clip(); ctx.fillStyle = wg; ctx.fillRect(300, 110, 200, 250);
+  for (let i = 0; i < 3; i++) cloud(((T * 14 + i * 90) % 280) + 270, 180 + i * 50, .45, 'rgba(255,255,255,.9)');
+  // tiny sun
+  ctx.fillStyle = '#ffe680'; ctx.beginPath(); ctx.arc(455, 160, 18, 0, 7); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#f3b8d4'; ctx.lineWidth = 8; rr(300, 110, 200, 250, 100); ctx.stroke();
+  // menu board
+  ctx.fillStyle = '#5b4a7a'; rr(40, 104, 120, 92, 14); ctx.fill();
+  text('MENU', 100, 124, 18, '#ffe7f3');
+  avail.teas.slice(0, 6).forEach((t, i) => { ctx.fillStyle = TEAS[t].col; ctx.beginPath(); ctx.arc(62 + (i % 3) * 38, 152 + Math.floor(i / 3) * 26, 9, 0, 7); ctx.fill(); });
+  // decor
+  if (has('lights')) {
+    ctx.strokeStyle = '#7a6a92'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(24, 92);
+    for (let x = 24; x <= 516; x += 6) ctx.lineTo(x, 92 + Math.sin(x / 40) * 10 + 10);
+    ctx.stroke();
+    for (let i = 0; i < 16; i++) { const x = 34 + i * 31, y = 102 + Math.sin(x / 40) * 10 + 4; const on = (Math.sin(T * 3 + i) + 1) / 2;
+      ctx.fillStyle = ['#ffd166', '#ff8fc0', '#8fe3ff', '#b9ff8f'][i % 4]; ctx.globalAlpha = .5 + on * .5; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  }
+  if (has('neon')) {
+    ctx.save(); ctx.shadowColor = '#ff4fa3'; ctx.shadowBlur = 18 + Math.sin(T * 4) * 6; ctx.strokeStyle = '#ff7cbf'; ctx.lineWidth = 6;
+    heartPath(230, 140, 26); ctx.stroke(); ctx.restore();
+  }
+  if (has('chand')) {
+    ctx.strokeStyle = '#d4a93b'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(240, 80); ctx.lineTo(240, 108); ctx.stroke();
+    ctx.fillStyle = '#ffd86b'; rr(210, 108, 60, 12, 6); ctx.fill();
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = `rgba(255,240,180,${.5 + Math.sin(T * 5 + i) * .3})`; ctx.beginPath(); ctx.arc(216 + i * 16, 128, 6, 0, 7); ctx.fill(); }
+  }
+  if (has('plant')) {
+    ctx.fillStyle = '#ff9fb8'; rr(470, 330, 40, 44, 10); ctx.fill();
+    ctx.fillStyle = '#5fc27a';
+    for (let i = 0; i < 5; i++) { ctx.save(); ctx.translate(490, 332); ctx.rotate(-1 + i * .5 + Math.sin(T * 2 + i) * .06); ctx.beginPath(); ctx.ellipse(0, -26, 10, 26, 0, 0, 7); ctx.fill(); ctx.restore(); }
+  }
+}
+function heartPath(x, y, s) {
+  ctx.beginPath(); ctx.moveTo(x, y + s * .35);
+  ctx.bezierCurveTo(x - s, y - s * .4, x - s * .4, y - s * 1.1, x, y - s * .45);
+  ctx.bezierCurveTo(x + s * .4, y - s * 1.1, x + s, y - s * .4, x, y + s * .35);
+}
+function drawCounter() {
+  const g = ctx.createLinearGradient(0, 390, 0, 440); g.addColorStop(0, '#ffe9d6'); g.addColorStop(1, '#f6c9a8');
+  ctx.fillStyle = g; rr(0, 392, W, 46, 0); ctx.fill();
+  ctx.fillStyle = '#e8a985'; ctx.fillRect(0, 432, W, 8);
+  const g2 = ctx.createLinearGradient(0, 440, 0, H); g2.addColorStop(0, '#fff0f6'); g2.addColorStop(1, '#ffd9ea');
+  ctx.fillStyle = g2; ctx.fillRect(0, 440, W, H - 440);
+  // scallop trim
+  ctx.fillStyle = '#ffb3d1'; for (let x = 0; x < W + 30; x += 30) { ctx.beginPath(); ctx.arc(x, 440, 15, 0, Math.PI); ctx.fill(); }
+  if (has('cat')) drawSleepyCat(60, 384);
+}
+function drawSleepyCat(x, y) {
+  const br = Math.sin(T * 2) * 1.5;
+  ctx.fillStyle = '#ffb877'; ctx.beginPath(); ctx.ellipse(x, y, 36, 16 + br, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 30, y - 8, 15, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 20, y - 18); ctx.lineTo(x + 24, y - 32); ctx.lineTo(x + 32, y - 22); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 34, y - 22); ctx.lineTo(x + 42, y - 32); ctx.lineTo(x + 44, y - 16); ctx.fill();
+  ctx.strokeStyle = '#7a4a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + 26, y - 8, 3, 0, Math.PI); ctx.stroke(); ctx.beginPath(); ctx.arc(x + 36, y - 8, 3, 0, Math.PI); ctx.stroke();
+  text('z', x + 52, y - 34 - (T * 10 % 14), 16, '#8a7aa8');
+}
+
+/* ---------- critters ---------- */
+function drawCritter(c, x, y, s) {
+  const bob = Math.sin(T * 3 + c.i) * 3 - (c.hop || 0);
+  ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
+  const fur = c.fur, ink = '#4a3550';
+  // shadow
+  ctx.fillStyle = 'rgba(90,60,120,.18)'; ctx.beginPath(); ctx.ellipse(0, 92 - bob / s, 62, 12, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = fur; ctx.strokeStyle = 'rgba(74,53,80,.25)'; ctx.lineWidth = 3;
+  // ears
+  const sp = c.species;
+  if (sp === 'cat' || sp === 'fox') { for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(d * 52, -28); ctx.lineTo(d * 44, -86); ctx.lineTo(d * 12, -52); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#ffb3c8'; ctx.beginPath(); ctx.moveTo(d * 44, -38); ctx.lineTo(d * 42, -70); ctx.lineTo(d * 24, -50); ctx.fill(); ctx.fillStyle = fur; } }
+  if (sp === 'bunny') { for (const d of [-1, 1]) { ctx.save(); ctx.rotate(d * (.18 + Math.sin(T * 2) * .05)); ctx.beginPath(); ctx.ellipse(d * 24, -92, 16, 44, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#ffb3c8'; ctx.beginPath(); ctx.ellipse(d * 24, -88, 7, 30, 0, 0, 7); ctx.fill(); ctx.fillStyle = fur; ctx.restore(); } }
+  if (sp === 'bear' || sp === 'panda') { for (const d of [-1, 1]) { ctx.fillStyle = sp === 'panda' ? '#3c3346' : fur; ctx.beginPath(); ctx.arc(d * 46, -50, 20, 0, 7); ctx.fill(); ctx.stroke(); } ctx.fillStyle = fur; }
+  if (sp === 'frog') { for (const d of [-1, 1]) { ctx.beginPath(); ctx.arc(d * 30, -56, 24, 0, 7); ctx.fill(); ctx.stroke(); } }
+  // body
+  ctx.beginPath(); ctx.ellipse(0, 18, 66, 74, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(0, 46, 40, 36, 0, 0, 7); ctx.fill();
+  if (sp === 'fox') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, 8, 30, 20, 0, 0, 7); ctx.fill(); }
+  // eyes
+  const ey = sp === 'frog' ? -56 : -10, ex = sp === 'frog' ? 30 : 24;
+  if (sp === 'panda') { ctx.fillStyle = '#3c3346'; for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(d * 24, -8, 15, 19, d * .4, 0, 7); ctx.fill(); } }
+  const m = c.mood, closed = c.blink < 0;
+  for (const d of [-1, 1]) {
+    const px = d * ex;
+    if (m === 'perfect' || m === 'great') { ctx.strokeStyle = sp === 'panda' ? '#fff' : ink; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(px, ey + 4, 9, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+    else if (closed) { ctx.strokeStyle = sp === 'panda' ? '#fff' : ink; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px - 8, ey); ctx.lineTo(px + 8, ey); ctx.stroke(); }
+    else {
+      ctx.fillStyle = sp === 'panda' ? '#fff' : ink; ctx.beginPath(); ctx.ellipse(px, ey, 9, 11, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = sp === 'panda' ? ink : '#fff'; ctx.beginPath(); ctx.arc(px + 3, ey - 4, 3.5, 0, 7); ctx.fill();
+      if (m === 'angry' || m === 'wrong') { ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px - 10 * d * -1, ey - 20); ctx.lineTo(px + 10 * d * -1, ey - 14); ctx.stroke(); }
+    }
+  }
+  // cheeks
+  ctx.fillStyle = m === 'angry' || m === 'wrong' ? 'rgba(255,80,80,.45)' : 'rgba(255,120,160,.45)';
+  for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(d * 42, ey + 18, 11, 7, 0, 0, 7); ctx.fill(); }
+  // mouth
+  ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath();
+  const my = ey + 22;
+  if (m === 'perfect') { ctx.fillStyle = '#ff6f91'; ctx.beginPath(); ctx.arc(0, my - 2, 12, 0, Math.PI); ctx.fill(); }
+  else if (m === 'great') { ctx.arc(0, my - 6, 9, .2, Math.PI - .2); ctx.stroke(); }
+  else if (m === 'wait' || m === 'good') { ctx.moveTo(-6, my); ctx.quadraticCurveTo(0, my + 6, 6, my); ctx.stroke(); }
+  else if (m === 'impatient' || m === 'meh') { ctx.moveTo(-7, my + 2); ctx.lineTo(7, my + 2); ctx.stroke(); }
+  else { ctx.arc(0, my + 10, 9, Math.PI + .3, -0.3); ctx.stroke(); }
+  if (c.vip) {
+    ctx.save(); ctx.translate(0, sp === 'bunny' ? -128 : -84); ctx.rotate(Math.sin(T * 3) * .08);
+    ctx.fillStyle = '#ffd447'; ctx.strokeStyle = '#e8a91c'; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.moveTo(-30, 10); ctx.lineTo(-34, -22); ctx.lineTo(-15, -6); ctx.lineTo(0, -30); ctx.lineTo(15, -6); ctx.lineTo(34, -22); ctx.lineTo(30, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff6f91'; ctx.beginPath(); ctx.arc(0, -2, 5, 0, 7); ctx.fill(); ctx.restore();
+    for (let k = 0; k < 4; k++) { const a = T * 2 + k * 1.57; star(Math.cos(a) * 80, Math.sin(a) * 60 - 10, 7 + Math.sin(T * 6 + k) * 2, '#ffe680', '#ffd447'); }
+  }
+  if (m === 'angry' && Math.sin(T * 10) > 0) text('!', 58, -70, 30, '#ff5470', 'center', 800, '#fff', 5);
+  ctx.restore();
+}
+
+/* ---------- drinks ---------- */
+function cupPath(cx, top, h, wT, wB, inset = 0) {
+  ctx.beginPath();
+  ctx.moveTo(cx - wT / 2 + inset, top);
+  ctx.lineTo(cx - wB / 2 + inset, top + h - 18);
+  ctx.quadraticCurveTo(cx - wB / 2 + inset, top + h - inset, cx - wB / 2 + 20, top + h - inset);
+  ctx.lineTo(cx + wB / 2 - 20, top + h - inset);
+  ctx.quadraticCurveTo(cx + wB / 2 - inset, top + h - inset, cx + wB / 2 - inset, top + h - 18);
+  ctx.lineTo(cx + wT / 2 - inset, top);
+}
+// layers: [{tea, amt}] (amounts); pearls: id|null; balls: optional animated balls; topping; opts {wave, sealed, mini}
+function drawDrink(cx, top, h, wT, wB, layers, pearls, balls, topping, topAnim, opts = {}) {
+  const sx = (cx - CUP.cx), sc = h / CUP.h;
+  // glass back
+  ctx.fillStyle = 'rgba(255,255,255,.45)'; cupPath(cx, top, h, wT, wB); ctx.fill();
+  ctx.save(); cupPath(cx, top, h, wT, wB, 3); ctx.clip();
+  // tea
+  let cum = 0;
+  layers.forEach((l, i) => {
+    const y0 = top + h - cum * h, y1 = top + h - (cum + l.amt) * h; cum += l.amt;
+    const t = TEAS[l.tea];
+    const g = ctx.createLinearGradient(cx - wT / 2, 0, cx + wT / 2, 0); g.addColorStop(0, t.dark); g.addColorStop(.35, t.col); g.addColorStop(1, t.dark);
+    ctx.globalAlpha = .84; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(cx - wT, y0 + 2); ctx.lineTo(cx - wT, y1);
+    if (i === layers.length - 1 && opts.wave) { for (let x = -wT; x <= wT; x += 8) ctx.lineTo(cx + x, y1 + Math.sin(x / 14 + T * 8) * opts.wave); }
+    else ctx.lineTo(cx + wT, y1);
+    ctx.lineTo(cx + wT, y0 + 2); ctx.lineTo(cx - wT, y0 + 2); ctx.fill(); ctx.globalAlpha = 1;
+    if (i === layers.length - 1) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(cx - wT, y1 - 1, wT * 2, 3 * sc); }
+  });
+  ctx.globalAlpha = .95;
+  // pearls
+  if (pearls) {
+    if (balls && balls.length) for (const b of balls) { ball(cx + (b.x - CUP.cx) * sc, top + (b.y - CUP.top) * sc, b.r * sc, b.c); }
+    else { const cols = PEARLS[pearls].cols; for (let i = 0; i < 18; i++) { const row = Math.floor(i / 7), col = i % 7; ball(cx - wB / 2 + 12 * sc + col * (wB - 22 * sc) / 6 + (row % 2) * 4 * sc, top + h - 10 * sc - row * 12 * sc, 6.5 * sc, cols[i % cols.length]); } }
+  }
+  ctx.globalAlpha = 1;
+  // sprinkles sit on the drink
+  const surf = top + h - cum * h;
+  ctx.restore();
+  // target lines
+  if (opts.targets) {
+    let n = 0;
+    for (const tg of opts.targets) {
+      n++; const y = top + h - tg.target * h; const tc = TEAS[tg.tea].col;
+      ctx.setLineDash([10, 8]); ctx.lineDashOffset = -T * 30; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(cx - wT / 2 - 6, y); ctx.lineTo(cx + wT / 2 + 6, y); ctx.stroke();
+      ctx.strokeStyle = tc; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = tc; ctx.beginPath(); ctx.moveTo(cx + wT / 2 + 8, y); ctx.lineTo(cx + wT / 2 + 22, y - 9); ctx.lineTo(cx + wT / 2 + 22, y + 9); ctx.fill();
+      if (opts.targets.length > 1) text(String(n), cx + wT / 2 + 34, y, 18, tc, 'center', 800, '#fff', 4);
+    }
+  }
+  // topping
+  if (topping) {
+    const a = ease(topAnim == null ? 1 : topAnim);
+    const ty = Math.min(surf, top + 8);
+    if (topping === 'cream') {
+      ctx.fillStyle = '#fffaf2'; ctx.strokeStyle = '#f1dccf'; ctx.lineWidth = 2 * sc;
+      const s = a * sc;
+      for (const [dx, dy, r] of [[-38, 0, 26], [0, -8, 30], [38, 0, 26], [-18, -26, 22], [18, -26, 22], [0, -44, 18]]) { ctx.beginPath(); ctx.arc(cx + dx * s, ty + dy * s, r * s, 0, 7); ctx.fill(); ctx.stroke(); }
+      ctx.fillStyle = '#ff6f91'; ctx.beginPath(); ctx.arc(cx, ty - 60 * s, 9 * s, 0, 7); ctx.fill();
+    } else if (topping === 'sprinkles') {
+      const cols = ['#ff6f91', '#ffd166', '#6fe3a8', '#6fb8ff', '#c38dff'];
+      for (let i = 0; i < 26; i++) { const x = cx + Math.sin(i * 12.9) * (wT / 2 - 14 * sc), y = Math.min(surf, top + 6) - 4 * sc - Math.abs(Math.cos(i * 7.3)) * 14 * sc * a;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(i * 1.7); ctx.fillStyle = cols[i % 5]; ctx.globalAlpha = a; rr(-5 * sc, -2 * sc, 10 * sc, 4 * sc, 2 * sc); ctx.fill(); ctx.restore(); }
+    } else if (topping === 'star') {
+      ctx.save(); ctx.translate(cx + 30 * sc, ty - 26 * sc * a); ctx.rotate(.3 + Math.sin(T * 2) * .08); star(0, 0, 26 * sc * a, '#ffd447', '#e8a91c'); ctx.restore();
+    }
+  }
+  // sealed lid + straw
+  if (opts.sealed) {
+    const a = ease(opts.sealed);
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.strokeStyle = '#e6d4f5'; ctx.lineWidth = 3 * sc;
+    ctx.beginPath(); ctx.ellipse(cx, top - 4 * sc, (wT / 2 + 6 * sc), 40 * sc * a, 0, Math.PI, 0); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff8fc0'; rr(cx + 10 * sc, top - 120 * sc * a, 16 * sc, 120 * sc * a, 6 * sc); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(cx + 13 * sc, top - 116 * sc * a, 4 * sc, 110 * sc * a);
+  }
+  // glass front
+  ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 5 * sc; cupPath(cx, top, h, wT, wB); ctx.stroke();
+  ctx.strokeStyle = 'rgba(160,130,200,.35)'; ctx.lineWidth = 2 * sc; cupPath(cx, top, h, wT, wB); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.4)'; rr(cx - wT / 2 + 14 * sc, top + 20 * sc, 10 * sc, h * .6, 5 * sc); ctx.fill();
+  void sx;
+}
+function ball(x, y, r, c) {
+  ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(x - r * .35, y - r * .35, r * .32, 0, 7); ctx.fill();
+}
+function star(x, y, r, c, s) {
+  ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r * .48 : r; ctx.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad); } ctx.closePath();
+  ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = s; ctx.lineWidth = Math.max(1, r * .12); ctx.lineJoin = 'round'; ctx.stroke();
+}
+function orderLayersAsAmounts(o) { let prev = 0; return o.layers.map(l => { const a = l.target - prev; prev = l.target; return { tea: l.tea, amt: a }; }); }
+
+/* ---------- order bubble ---------- */
+function drawBubble() {
+  if (!cust || (cust.state !== 'wait' && cust.state !== 'react')) return;
+  const x = 262, y = 100, w = 250, h = 270;
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#e7cff3'; ctx.lineWidth = 4;
+  rr(x, y, w, h, 28); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 4, y + 170); ctx.lineTo(x - 34, y + 200); ctx.lineTo(x + 4, y + 200); ctx.fill();
+  if (cust.state === 'react') {
+    text(cust.say, x + w / 2, y + h / 2 - 10, cust.say.length > 14 ? 26 : 34, '#5b4a7a');
+    return;
+  }
+  text(cust.vip ? `VIP ${cust.name} wants:` : cust.name + ' wants:', x + w / 2, y + 26, 22, cust.vip ? '#e8a91c' : '#8a72a8', 'center', 800);
+  drawDrink(x + 70, y + 96, 140, 84, 64, orderLayersAsAmounts(order), order.pearls, null, order.top, 1, { mini: true });
+  // labels
+  let ly = y + 76;
+  const lab = (s, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + 142, ly, 8, 0, 7); ctx.fill(); text(s, x + 156, ly + 1, 18, '#5b4a7a', 'left', 700); ly += 30; };
+  order.layers.slice().reverse().forEach(l => lab(TEAS[l.tea].name, TEAS[l.tea].col));
+  lab(order.pearls ? PEARLS[order.pearls].name : 'No pearls', order.pearls ? PEARLS[order.pearls].cols[0] : '#ddd');
+  lab(order.top ? TOPS[order.top].name : 'No topping', order.top ? '#ffd447' : '#ddd');
+  // patience
+  const f = clamp(cust.pat / cust.patMax, 0, 1);
+  ctx.fillStyle = '#f1e6f7'; rr(x + 20, y + h - 30, w - 40, 14, 7); ctx.fill();
+  ctx.fillStyle = f > .5 ? '#7be0a0' : f > .2 ? '#ffc44d' : '#ff6b81'; rr(x + 20, y + h - 30, (w - 40) * f, 14, 7); ctx.fill();
+}
+
+/* ---------- buttons ---------- */
+function btn(o) { buttons.push(o); return o; }
+function drawButtons() {
+  buttons = [];
+  const a = avail;
+  // tea row
+  const n = a.teas.length, bw = Math.min(84, (W - 20) / n - 6), gap = (W - n * bw) / (n + 1);
+  a.teas.forEach((t, i) => {
+    const b = btn({ kind: 'tea', id: t, x: gap + i * (bw + gap), y: 790, w: bw, h: 100 });
+    const on = pouring === t, glow = hintTarget === 'tea:' + t;
+    const yy = b.y + (on ? 4 : 0);
+    if (glow) { ctx.save(); ctx.shadowColor = '#fff'; ctx.shadowBlur = 20 + Math.sin(T * 6) * 10; }
+    ctx.fillStyle = TEAS[t].dark; rr(b.x, yy + 6, bw, b.h - 6, 22); ctx.fill();
+    ctx.fillStyle = TEAS[t].col; rr(b.x, yy + (on ? 6 : 0), bw, b.h - 8, 22); ctx.fill();
+    if (glow) ctx.restore();
+    // bottle icon
+    const cx = b.x + bw / 2, cy = yy + 38 + (on ? 6 : 0);
+    ctx.fillStyle = 'rgba(255,255,255,.9)'; rr(cx - 14, cy - 22, 28, 40, 9); ctx.fill(); rr(cx - 7, cy - 32, 14, 12, 4); ctx.fill();
+    ctx.fillStyle = TEAS[t].col; rr(cx - 10, cy - 6, 20, 20, 6); ctx.fill();
+    text(TEAS[t].name, cx, yy + 78 + (on ? 6 : 0), TEAS[t].name.length > 8 ? 13 : 16, '#fff', 'center', 800, 'rgba(0,0,0,.18)', 4);
+  });
+  // pearls column (left)
+  a.pearls.forEach((p, i) => {
+    const b = btn({ kind: 'pearl', id: p, x: 18, y: 470 + i * 102, w: 92, h: 92, onTap: () => addPearls(p) });
+    jar(b, PEARLS[p].cols, PEARLS[p].name, cup.pearls === p, hintTarget === 'pearl:' + p);
+  });
+  // toppings column (right)
+  a.tops.forEach((p, i) => {
+    const b = btn({ kind: 'top', id: p, x: W - 110, y: 470 + i * 102, w: 92, h: 92, onTap: () => addTop(p) });
+    jar(b, null, TOPS[p].name, cup.top === p, false, p);
+  });
+  // bin + serve
+  const bin = btn({ kind: 'bin', x: 18, y: 900, w: 120, h: 50, onTap: binCup });
+  ctx.fillStyle = '#d9c8ec'; rr(bin.x, bin.y, bin.w, bin.h, 25); ctx.fill(); text('Start over', bin.x + bin.w / 2, bin.y + 26, 18, '#5b4a7a', 'center', 800);
+  const sv = btn({ kind: 'serve', x: 160, y: 896, w: 362, h: 58, onTap: serve });
+  const ready = cup.layers.length && !cup.sealed;
+  const glow = hintTarget === 'serve';
+  ctx.save(); if (glow) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 24 + Math.sin(T * 6) * 10; }
+  ctx.fillStyle = ready ? '#e2407a' : '#c9b6d6'; rr(sv.x, sv.y + 5, sv.w, sv.h, 29); ctx.fill();
+  ctx.fillStyle = ready ? '#ff6fa3' : '#ddd0e6'; rr(sv.x, sv.y, sv.w, sv.h - 4, 29); ctx.fill(); ctx.restore();
+  text('SERVE  ♥', sv.x + sv.w / 2, sv.y + 28, 30, '#fff', 'center', 800, ready ? '#c8306a' : '#b4a2c4', 5);
+}
+function jar(b, cols, name, active, glow, top) {
+  ctx.save(); if (glow) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 22 + Math.sin(T * 6) * 10; }
+  ctx.fillStyle = active ? '#fff' : 'rgba(255,255,255,.75)'; ctx.strokeStyle = active ? '#ff8fc0' : '#ead6f5'; ctx.lineWidth = 4;
+  rr(b.x, b.y, b.w, b.h, 22); ctx.fill(); ctx.stroke(); ctx.restore();
+  const cx = b.x + b.w / 2, cy = b.y + 38;
+  if (cols) { for (let i = 0; i < 9; i++) ball(cx - 16 + (i % 3) * 16, cy + 10 - Math.floor(i / 3) * 13, 7, cols[i % cols.length]); }
+  else if (top === 'cream') { ctx.fillStyle = '#fffaf2'; ctx.strokeStyle = '#f1dccf'; ctx.lineWidth = 2; for (const [dx, dy, r] of [[-12, 8, 12], [12, 8, 12], [0, -2, 14], [0, -16, 9]]) { ctx.beginPath(); ctx.arc(cx + dx, cy + dy, r, 0, 7); ctx.fill(); ctx.stroke(); } }
+  else if (top === 'sprinkles') { const c = ['#ff6f91', '#ffd166', '#6fe3a8', '#6fb8ff', '#c38dff']; for (let i = 0; i < 12; i++) { ctx.save(); ctx.translate(cx + Math.sin(i * 3.1) * 20, cy + Math.cos(i * 2.3) * 14); ctx.rotate(i); ctx.fillStyle = c[i % 5]; rr(-6, -2, 12, 4, 2); ctx.fill(); ctx.restore(); } }
+  else if (top === 'star') star(cx, cy, 22, '#ffd447', '#e8a91c');
+  text(name, cx, b.y + b.h - 15, 16, '#5b4a7a', 'center', 800);
+}
+
+/* ---------- HUD ---------- */
+function drawHUD() {
+  ctx.fillStyle = 'rgba(255,255,255,.85)'; rr(14, 14, 150, 46, 23); ctx.fill();
+  ctx.fillStyle = '#ffcf3f'; ctx.beginPath(); ctx.arc(40, 37, 15, 0, 7); ctx.fill(); ctx.strokeStyle = '#e3a81c'; ctx.lineWidth = 3; ctx.stroke();
+  text('$', 40, 38, 16, '#c88a0a');
+  text(String(Math.round(coinShown)), 64, 38, 26, '#5b4a7a', 'left');
+  ctx.fillStyle = 'rgba(255,255,255,.85)'; rr(188, 14, 164, 46, 23); ctx.fill();
+  const left = queue ? queue.length + (cust ? 1 : 0) : 0;
+  text(`Day ${save.day}`, 228, 38, 22, '#5b4a7a', 'center');
+  // little customer dots
+  for (let i = 0; i < Math.min(left, 8); i++) { ctx.fillStyle = '#ff9fc6'; ctx.beginPath(); ctx.arc(276 + i * 10, 38, 4, 0, 7); ctx.fill(); }
+  if (combo > 1) {
+    const s = 1 + Math.sin(T * 8) * .05;
+    ctx.save(); ctx.translate(450, 37); ctx.scale(s, s);
+    ctx.fillStyle = '#ff6fa3'; rr(-74, -23, 148, 46, 23); ctx.fill();
+    text(`🔥 x${combo}`.replace('🔥 ', '') + ' combo', 0, 1, 22, '#fff');
+    ctx.restore();
+  }
+}
+
+/* ---------- screens ---------- */
+function drawTitle() {
+  drawBackground();
+  cloud(40, 640, 2.4, '#fff'); cloud(250, 680, 2.6, '#fff'); cloud(-60, 760, 3, '#fff7fb');
+  const bob = Math.sin(T * 2) * 8;
+  ctx.save(); ctx.translate(0, bob);
+  text('Sugar Cloud', W / 2, 190, 76, '#fff', 'center', 800, '#e2407a', 14);
+  text('CAFÉ', W / 2, 262, 60, '#ffe066', 'center', 800, '#e2407a', 12);
+  ctx.restore();
+  // demo drink
+  const demo = [{ tea: 'taro', amt: .35 }, { tea: 'strawberry', amt: .45 }];
+  drawDrink(W / 2 + 70, 360, 200, 128, 98, demo, 'rainbow', null, 'cream', 1, { wave: 2 });
+  drawCritter({ species: 'bunny', fur: '#fff1c1', i: 0, mood: Math.sin(T) > .6 ? 'perfect' : 'wait', blink: (T % 3) - .1 }, W / 2 - 100, 470, 1);
+  const p = .9 + Math.sin(T * 4) * .06;
+  ctx.save(); ctx.translate(W / 2, 760); ctx.scale(p, p);
+  ctx.fillStyle = '#e2407a'; rr(-170, -34, 340, 76, 38); ctx.fill(); ctx.fillStyle = '#ff6fa3'; rr(-170, -40, 340, 74, 38); ctx.fill();
+  text('Tap to open!', 0, -2, 36, '#fff', 'center', 800);
+  ctx.restore();
+  text(save.day > 1 ? `Day ${save.day}  ·  ${save.coins} coins` : 'Pour it perfect. Make them happy.', W / 2, 850, 22, '#6b5590', 'center', 700);
+  buttons = [];
+}
+function drawSummary() {
+  drawBackground();
+  const s = summary, a = ease(Math.min(1, s.t * 2));
+  buttons = [];
+  ctx.save(); ctx.translate(W / 2, 480); ctx.scale(a, a); ctx.translate(-W / 2, -480);
+  ctx.fillStyle = '#fff'; rr(30, 70, 480, 830, 40); ctx.fill();
+  text(`Day ${s.day} done!`, W / 2, 125, 48, '#e2407a', 'center', 800);
+  for (let i = 0; i < 3; i++) {
+    const on = i < s.stars && s.t > .5 + i * .3; const sc = on ? 1 + Math.max(0, .3 - (s.t - .5 - i * .3)) * 2 : 1;
+    ctx.save(); ctx.translate(170 + i * 100, 205); ctx.scale(sc, sc); star(0, 0, 40, on ? '#ffd447' : '#efe6f5', on ? '#e8a91c' : '#ddd0e6'); ctx.restore();
+  }
+  const st = s.stats;
+  const rows = [['Happy customers', `${st.happy} / ${st.total}`], ['Perfect drinks', String(st.perfect)], ['Best combo', `x${st.best}`], ['Coins earned', String(st.coins)]];
+  rows.forEach((r, i) => { text(r[0], 80, 275 + i * 36, 22, '#8a72a8', 'left', 700); text(r[1], 460, 275 + i * 36, 24, '#5b4a7a', 'right', 800); });
+  let y = 440;
+  if (s.unlock) {
+    const parts = [...(s.unlock.teas || []).map(t => TEAS[t].name + ' tea'), ...(s.unlock.pearls || []).map(p => PEARLS[p].name + ' pearls'), ...(s.unlock.tops || []).map(p => TOPS[p].name)];
+    if (s.unlock.layered) parts.push('Layered drinks!');
+    if (parts.length) { ctx.fillStyle = '#fff1d6'; rr(70, y - 30, 400, 60, 20); ctx.fill(); text('New tomorrow: ' + parts.join(', '), W / 2, y, parts.join(', ').length > 22 ? 18 : 22, '#c27a0a', 'center', 800); y += 50; }
+  }
+  // mystery gift
+  const gb = btn({ kind: 'gift', x: 190, y: y - 10, w: 160, h: 70, onTap: () => { if (s.gift) return; s.gift = Math.round((10 + s.day * 6) * pick([1, 1, 1.5, 2, 3])); s.giftT = 0; save.coins += s.gift; persist(); sfx.perfect(); burst(270, gb.y + 30, 40, ['#ffd447', '#ff8fc0', '#8fe3ff']); } });
+  if (!s.gift) {
+    const wob = Math.sin(T * 12) * .12 * (Math.sin(T * 2) > .3 ? 1 : 0);
+    ctx.save(); ctx.translate(270, gb.y + 34); ctx.rotate(wob);
+    ctx.fillStyle = '#ff6fa3'; rr(-34, -18, 68, 46, 8); ctx.fill(); ctx.fillStyle = '#ff8fc0'; rr(-40, -30, 80, 18, 6); ctx.fill();
+    ctx.fillStyle = '#ffd447'; ctx.fillRect(-6, -30, 12, 58); ctx.beginPath(); ctx.ellipse(-12, -34, 12, 8, -.5, 0, 7); ctx.ellipse(12, -34, 12, 8, .5, 0, 7); ctx.fill();
+    ctx.restore(); text('Tap your surprise gift!', W / 2, gb.y + 80, 18, '#e2407a', 'center', 800);
+  } else text(`+${s.gift} coins!`, W / 2, gb.y + 34, 40, '#ffb400', 'center', 800, '#fff', 8);
+  y += 100;
+  // decor shop
+  text('Make your café cuter', W / 2, y + 14, 24, '#5b4a7a', 'center', 800);
+  const items = DECOR.filter(d => !has(d.id)).slice(0, 2);
+  items.forEach((d, i) => {
+    const b = btn({ kind: 'buy', x: 70, y: y + 40 + i * 64, w: 400, h: 54, onTap: () => { if (save.coins >= d.cost) { save.coins -= d.cost; save.decor.push(d.id); persist(); sfx.perfect(); burst(270, b.y + 27, 24, ['#ffd447', '#ff8fc0']); } else sfx.sad(); } });
+    const ok = save.coins >= d.cost;
+    ctx.fillStyle = ok ? '#ffe3ef' : '#f3eef7'; rr(b.x, b.y, b.w, b.h, 18); ctx.fill();
+    text(d.name, b.x + 18, b.y + 20, 20, '#5b4a7a', 'left', 800);
+    text(d.tip ? `+${Math.round(d.tip * 100)}% tips` : `+${Math.round(d.pat * 100)}% patience`, b.x + 18, b.y + 40, 14, '#8a72a8', 'left', 700);
+    text(`${d.cost} coins`, b.x + b.w - 18, b.y + 28, 20, ok ? '#e2407a' : '#b4a2c4', 'right', 800);
+  });
+  if (!items.length) text('Your café is perfect!', W / 2, y + 70, 22, '#8a72a8');
+  text(`You have ${Math.round(coinShown)} coins`, W / 2, 795, 20, '#8a72a8', 'center', 700);
+  const nb = btn({ kind: 'next', x: 110, y: 818, w: 320, h: 64, onTap: () => { sfx.pop(); startDay(); } });
+  ctx.fillStyle = '#e2407a'; rr(nb.x, nb.y + 5, nb.w, nb.h, 32); ctx.fill(); ctx.fillStyle = '#ff6fa3'; rr(nb.x, nb.y, nb.w, nb.h - 4, 32); ctx.fill();
+  text(`Open Day ${save.day}  →`, W / 2, nb.y + 31, 28, '#fff');
+  ctx.restore();
+}
+
+function drawPlay() {
+  drawBackground();
+  if (rush) { for (let i = 0; i < 7; i++) { ctx.fillStyle = `hsla(${(T * 120 + i * 50) % 360},90%,75%,.35)`; ctx.beginPath(); ctx.moveTo(W / 2, 420); ctx.arc(W / 2, 420, 900, T * .8 + i * .9, T * .8 + i * .9 + .45); ctx.fill(); } }
+  drawCafe();
+  if (cust) drawCritter(cust, cust.x, 300, 1);
+  drawCounter();
+  drawBubble();
+  // spout
+  ctx.fillStyle = '#c9b6e6'; rr(CUP.cx - 40, 440, 80, 22, 10); ctx.fill(); ctx.fillStyle = '#b39ad9'; rr(CUP.cx - 12, 456, 24, 16, 6); ctx.fill();
+  // cup with slide-in / fly-out
+  let dx = 0, dy = 0, sc = 1;
+  if (cup.slide > 0) dx = -ease(cup.slide) * 400;
+  if (cup.fly > 0) { const f = ease(Math.min(1, cup.fly)); dx = (cust ? cust.x : 150) * f - CUP.cx * f; dy = -230 * f; sc = 1 - .45 * f; }
+  const tea = pouring || (pourTail > 0 ? tailTea : null);
+  if (tea && cup.slide <= 0 && !cup.sealed) {
+    const surf = CUP.top + CUP.h * (1 - level());
+    ctx.fillStyle = TEAS[tea].col; const w = pouring ? 12 + Math.sin(T * 30) * 2 : 6;
+    rr(CUP.cx - w / 2, 470, w, surf - 470, w / 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(CUP.cx - w / 2 + 2, 470, 2, surf - 470);
+  }
+  if (cup.fly < 1.05) {
+    const h = CUP.h * sc, wT = CUP.wTop * sc, wB = CUP.wBot * sc;
+    const cx = CUP.cx + dx, top = CUP.top + dy + (CUP.h - h);
+    if (zone && pouring) { ctx.save(); ctx.shadowColor = '#ffd447'; ctx.shadowBlur = 40; ctx.fillStyle = 'rgba(255,212,71,.25)'; cupPath(cx, top, h, wT + 20, wB + 20); ctx.fill(); ctx.restore(); text('STOP!', cx, top - 16, 34, '#ffd447', 'center', 800, '#e2407a', 8); }
+    drawDrink(cx, top, h, wT, wB, cup.layers, cup.pearls, cup.pearlBalls, cup.top, cup.topAnim, { wave: pouring ? 3 : 1.2, targets: cup.sealed || cup.slide > 0 || !cust || cust.state !== 'wait' ? null : order.layers, sealed: cup.sealed });
+  }
+  drawButtons();
+  if (rush) {
+    const g = ctx.createLinearGradient(0, 0, W, H); for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `hsl(${(T * 200 + i * 60) % 360},95%,65%)`);
+    ctx.strokeStyle = g; ctx.lineWidth = 12 + Math.sin(T * 10) * 3; ctx.strokeRect(0, 0, W, H);
+    text('SUGAR RUSH  x2 coins', W / 2, 78, 22, '#fff', 'center', 800, `hsl(${(T * 200) % 360},90%,55%)`, 6);
+  }
+  drawHUD();
+  if (hint) {
+    const y = 445 + Math.sin(T * 4) * 3;
+    ctx.fillStyle = 'rgba(91,74,122,.92)'; ctx.font = `800 20px ${FONT}`; const tw = ctx.measureText(hint).width + 36;
+    rr(W / 2 - tw / 2, y - 22 + 312, tw, 44, 22); ctx.fill(); text(hint, W / 2, y + 312, 20, '#fff');
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    if (p.kind === 'coin') { if (p.t < p.delay) continue; ctx.fillStyle = '#ffcf3f'; ctx.beginPath(); ctx.ellipse(p.x, p.y, 9 * Math.abs(Math.cos(p.t * 8)) + 2, 9, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#e3a81c'; ctx.lineWidth = 2; ctx.stroke(); }
+    else if (p.kind === 'heart') { ctx.globalAlpha = Math.max(0, 1 - p.t / p.life); ctx.fillStyle = '#ff6f91'; heartPath(p.x, p.y, p.r); ctx.fill(); ctx.globalAlpha = 1; }
+    else if (p.kind === 'bub') { ctx.globalAlpha = Math.max(0, 1 - p.t / p.life); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+    else { ctx.globalAlpha = Math.max(0, 1 - p.t / (p.life || 1)); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  }
+  for (const f of floaters) {
+    if (f.t < 0) continue;
+    const a = f.t < .2 ? ease(f.t / .2) : 1, o = f.t > 1 ? 1 - (f.t - 1) / .3 : 1;
+    ctx.save(); ctx.globalAlpha = Math.max(0, o); ctx.translate(f.x, f.y - f.t * 40); ctx.scale(a * 1.1, a * 1.1); ctx.rotate(Math.sin(f.t * 10) * .04);
+    text(f.s, 0, 0, f.size, f.c, 'center', 800, '#fff', 10); ctx.restore();
+  }
+}
+
+/* ---------- loop ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  update(dt);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+  const sx = shake ? rnd(-shake, shake) : 0, sy = shake ? rnd(-shake, shake) : 0;
+  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, (offX + sx) * dpr, (offY + sy) * dpr);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  if (scene === 'title') drawTitle();
+  else if (scene === 'play') drawPlay();
+  else drawSummary();
+  drawParticles();
+  if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash * .6})`; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+  requestAnimationFrame(frame);
+}
+avail = available(save.day);
+requestAnimationFrame(frame);
+window.__game = { get state() { return { scene, save, order, cup, cust, combo }; }, startDay, endDay, setCombo: n => { combo = n; rush = n >= 5; } };
+}
+</script>
+</body>
+</html>
