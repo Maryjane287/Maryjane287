@@ -13,7 +13,7 @@
 :root{--pink:#ff2d95;--cyan:#20e3ff;--gold:#ffc83d;--ink:#fff;--night:#0b0614}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--night);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:Rajdhani,system-ui,sans-serif;color:var(--ink)}
-#stage{position:absolute;inset:0;margin:auto;max-width:calc(100vh*9/16);overflow:hidden;background:#000}
+#stage{position:absolute;inset:0;margin:auto;max-width:max(calc(100vh*9/16),min(100vw,460px));overflow:hidden;background:#000}
 canvas{display:block;width:100%;height:100%}
 .big{font-family:"Bebas Neue",Impact,sans-serif;letter-spacing:.02em}
 /* HUD */
@@ -50,7 +50,7 @@ canvas{display:block;width:100%;height:100%}
 @keyframes pulse{to{box-shadow:0 0 6px var(--gold)}}
 .arrow{font-size:34px}
 /* menus */
-.screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:radial-gradient(circle at 50% 35%,rgba(255,45,149,.18),rgba(11,6,20,.55) 60%)}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:safe center;overflow-y:auto;touch-action:pan-y;text-align:center;padding:24px;background:radial-gradient(circle at 50% 35%,rgba(255,45,149,.18),rgba(11,6,20,.55) 60%)}
 .screen.on{display:flex}
 .logo{font-size:96px;line-height:.82;margin:0;text-shadow:0 0 18px var(--pink),0 0 40px var(--pink)}
 .logo span{display:block;color:var(--cyan);text-shadow:0 0 18px var(--cyan),0 0 40px var(--cyan)}
@@ -70,6 +70,13 @@ canvas{display:block;width:100%;height:100%}
 .dots{display:inline-flex;gap:3px;margin-left:6px}.dots s{width:8px;height:8px;border-radius:2px;background:rgba(255,255,255,.2);text-decoration:none}.dots s.on{background:var(--cyan)}
 h2{margin:0;font-size:56px;line-height:.9}
 .res{font-size:22px;font-weight:700;margin:6px 0}
+@media (max-height:760px){
+  .panel{padding:12px}.screen{padding:10px}h2{font-size:38px}.ladder{gap:5px;margin:8px 0}.rung{padding:5px 2px;font-size:11px}.rung i{width:18px;height:18px}
+  .ups{gap:5px}.up{min-height:40px;padding:6px 10px}.up b{font-size:15px}.up small{font-size:11px}.cta{margin-top:12px;font-size:28px;padding:10px 40px}
+  .logo{font-size:72px}.btn{width:60px;height:60px;font-size:18px}#bPunch,#bKick{width:70px;height:70px;font-size:21px}#bBlock,#bSpecial{width:70px;height:46px}
+}
+.keys{position:absolute;left:0;right:0;top:92px;text-align:center;font-size:12px;opacity:.6;pointer-events:none;display:none}
+@media (hover:hover) and (pointer:fine){.keys.on{display:block}}
 #loading{position:absolute;inset:0;display:grid;place-items:center;font-size:40px;background:var(--night)}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
@@ -116,7 +123,8 @@ h2{margin:0;font-size:56px;line-height:.9}
       <button class="cta" id="goNext">CONTINUE</button>
     </div>
   </div>
-  <div id="loading" class="big">LOADING…</div>
+  <div class="keys" id="keys">Keyboard: A / D move · J punch · K kick · L block · I special</div>
+  <div id="loading" class="big">LOADING FIGHTERS…</div>
 </div>
 <script type="module" src="./game.js"></script>
 </body>

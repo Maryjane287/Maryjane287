@@ -342,7 +342,7 @@ function makeFighters() {
 function startMatch() {
   rival = RIVALS[Math.min(save.stage, RIVALS.length - 1)];
   winsP = 0; winsE = 0; roundNo = 1; matchStats = { maxCombo: 0, perfectRounds: 0, hits: 0 };
-  showScreen(null); $('hud').style.display = 'block'; $('pad').style.display = 'grid';
+  showScreen(null); $('hud').style.display = 'block'; $('pad').style.display = 'grid'; $('keys').classList.add('on');
   $('nameE').textContent = rival.name;
   startRound();
 }
@@ -397,7 +397,7 @@ function timeUp() {
   setTimeout(() => endRound(pf > ef ? 'P' : pf < ef ? 'E' : 'E', false), 1500);
 }
 function endMatch(won) {
-  mode = 'result'; $('pad').style.display = 'none'; $('hud').style.display = 'none';
+  mode = 'result'; $('pad').style.display = 'none'; $('hud').style.display = 'none'; $('keys').classList.remove('on');
   let coins = won ? 40 + rival.lvl * 25 : 10 + matchStats.hits * 2;
   const lines = [];
   lines.push(won ? `You beat ${rival.name}! +${won ? 40 + rival.lvl * 25 : 0}` : `${rival.name} won this time. +${coins}`);
