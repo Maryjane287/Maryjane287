@@ -22,9 +22,9 @@ const persist = () => { try { localStorage.setItem('streetkings', JSON.stringify
 
 /* the crew you can play: each has a signature special move */
 const CREW = [
-  { id: 'ace',   char: 'remy',     name: 'ACE',   style: 'Street boxer',  special: 'combo',     sname: 'Four Punch Fury', price: 0,    col: 0x20e3ff, hp: 1, pow: 1, spd: 1 },
-  { id: 'kenji', char: 'kachujin', name: 'KENJI', style: 'Martial artist', special: 'hurricane', sname: 'Hurricane Kick',  price: 900, soon: true,  col: 0xb6ff3b, hp: .95, pow: 1.05, spd: 1.08 },
-  { id: 'vex',   char: 'kaya',     name: 'VEX',   style: 'Kickboxer',     special: 'flykick',   sname: 'Flying Kick',     price: 1800, soon: true, col: 0xff7af5, hp: .9, pow: 1.12, spd: 1.12 },
+  { id: 'ace',   char: 'remy',     name: 'ACE',   style: 'Street boxer',  special: 'combo', alt: 'bicycle', sname: 'Four Punch Fury', price: 0,    col: 0x20e3ff, hp: 1, pow: 1, spd: 1 },
+  { id: 'kenji', char: 'kachujin', name: 'KENJI', style: 'Martial artist', special: 'bicycle', alt: 'hurricane', sname: 'Bicycle Storm', price: 900, soon: true,  col: 0xb6ff3b, hp: .95, pow: 1.05, spd: 1.08 },
+  { id: 'vex',   char: 'kaya',     name: 'VEX',   style: 'Kickboxer',     special: 'aerial', alt: 'flykick', sname: '360 Tornado Kick',     price: 1800, soon: true, col: 0xff7af5, hp: .9, pow: 1.12, spd: 1.12 },
 ];
 /* the city: six turfs, each owned by a gang with a boss */
 const TURFS = [
@@ -178,13 +178,47 @@ const THEMES = [
       const rail = new THREE.Mesh(bGeo, glowMat(0xb26bff)); rail.scale.set(30, .06, .06); rail.position.set(0, 1.1, -3.4); g.add(rail);
       const moon = new THREE.Mesh(new THREE.SphereGeometry(4, 32, 16), glowMat(0xfff4dc)); moon.position.set(-18, 22, -60); g.add(moon); } },
 ];
+/* ---------- things to jump on: every turf has its own crates, rocks and ledges ---------- */
+let PLATS = [], platGroup = null;
+const PLAT_LAYOUT = [
+  [{ x: -3.54, w: 1.7, h: .95, c: 0x6b4a2a, edge: 0xff2d95, kind: 'crate' }, { x: 3.13, w: 2.4, h: 1.15, c: 0x2c4a3a, edge: 0x20e3ff, kind: 'dumpster' }],
+  [{ x: -4.08, w: 1.6, h: .8, c: 0x6b3a1a, edge: 0xffb000, kind: 'crate' }, { x: 3.67, w: 2.6, h: 1.3, c: 0x4a4440, edge: 0xff3b1f, kind: 'rock' }],
+  [{ x: -3.13, w: 1.8, h: 1, c: 0x7a5a2a, edge: 0xff8a00, kind: 'crate' }, { x: 4.08, w: 2.4, h: 1.5, c: 0xb5432a, edge: 0x3bd1ff, kind: 'container' }],
+  [{ x: -3.81, w: 3, h: 1.1, c: 0x101420, edge: 0x1f5bff, kind: 'car' }, { x: 3.26, w: 1.6, h: .85, c: 0x6b4a2a, edge: 0xff1f3d, kind: 'crate' }],
+  [{ x: -3.4, w: 2.6, h: .8, c: 0x8a0016, edge: 0xffc83d, kind: 'stage' }, { x: 3.54, w: 1.6, h: 1.4, c: 0x2a1a40, edge: 0xff2d95, kind: 'slot' }],
+  [{ x: -3.4, w: 2.2, h: 1.1, c: 0x50505e, edge: 0xb26bff, kind: 'vent' }, { x: 3.67, w: 1.8, h: .9, c: 0x3a3a48, edge: 0x20e3ff, kind: 'vent' }],
+];
+const crateTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#8a6a44'; g.fillRect(0, 0, w, h); g.strokeStyle = '#4a3420'; g.lineWidth = 14; g.strokeRect(7, 7, w - 14, h - 14);
+  g.beginPath(); g.moveTo(10, 10); g.lineTo(w - 10, h - 10); g.stroke();
+  for (let y = 0; y < h; y += 32) { g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, y, w, 3); }
+});
+const rockTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#5a5450'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++) { const v = Math.random() * 60 + 50; g.fillStyle = `rgb(${v},${v - 4},${v - 8})`; g.fillRect(Math.random() * w, Math.random() * h, rnd(2, 9), rnd(2, 9)); }
+});
+function buildPlats(i) {
+  if (platGroup) scene.remove(platGroup); platGroup = new THREE.Group(); scene.add(platGroup); PLATS = [];
+  for (const d of PLAT_LAYOUT[i]) {
+    const tex = d.kind === 'crate' ? crateTex : d.kind === 'rock' ? rockTex : null;
+    const m = new THREE.Mesh(bGeo, stdMat(tex ? 0xffffff : d.c, { map: tex, roughness: d.kind === 'car' || d.kind === 'container' ? .35 : .85, metalness: d.kind === 'car' || d.kind === 'container' || d.kind === 'vent' ? .6 : .1 }));
+    m.scale.set(d.w, d.h, 1.3); m.position.set(d.x, d.h / 2, -.3); m.castShadow = m.receiveShadow = true; platGroup.add(m);
+    const edge = new THREE.Mesh(bGeo, glowMat(d.edge)); edge.scale.set(d.w + .04, .05, 1.34); edge.position.set(d.x, d.h, -.3); platGroup.add(edge);
+    if (d.kind === 'slot') { const scr = new THREE.Mesh(new THREE.PlaneGeometry(d.w * .7, .5), glowMat(0xffc83d)); scr.position.set(d.x, d.h * .65, .36); platGroup.add(scr); flashers.push({ m: scr, k: 1 }); }
+    if (d.kind === 'car') { for (const s of [-1, 1]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(.36, .36, .3, 16), stdMat(0x0a0a0a)); wh.rotation.x = Math.PI / 2; wh.position.set(d.x + s * d.w * .32, .36, .37); platGroup.add(wh); }
+      const r = new THREE.Mesh(bGeo, glowMat(0xff1f3d)); r.scale.set(.4, .14, .4); r.position.set(d.x - .3, d.h + .07, -.3); platGroup.add(r); flashers.push({ m: r, k: 0, siren: 0 });
+      const b = new THREE.Mesh(bGeo, glowMat(0x1f5bff)); b.scale.set(.4, .14, .4); b.position.set(d.x + .3, d.h + .07, -.3); platGroup.add(b); flashers.push({ m: b, k: 0, siren: 1 }); }
+    PLATS.push({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, top: d.h });
+  }
+}
+function groundAt(x) { let g = 0; for (const p of PLATS) if (x >= p.x0 - .15 && x <= p.x1 + .15) g = Math.max(g, p.top); return g; }
 let themeNow = -1;
 function applyTheme(i) {
   if (themeNow === i) return; themeNow = i; const T = THEMES[i];
   if (themeGroup) { scene.remove(themeGroup); themeGroup.traverse(o => { o.geometry?.dispose?.(); }); }
   themeGroup = new THREE.Group(); signs = []; flashers = []; scene.add(themeGroup);
   for (const sg of T.signs) addSign(themeGroup, ...sg);
-  T.build(themeGroup);
+  T.build(themeGroup); buildPlats(i);
   scene.fog.color.set(T.fog); scene.background.set(T.bg); bMat.emissive.set(T.win);
   skyline.position.y = T.roof ? -26 : 0; skyline.scale.y = T.roof ? .8 : 1;
   rimPink.color.set(T.rimA); rimCyan.color.set(T.rimB); rain.visible = T.rain;
@@ -291,7 +325,30 @@ const MOVES = {
   hurricane: { ts: 1.15, dmg: 9,  range: 1.95, push: .6, react: 'hitbody', multi: 4, down: true, special: true, foot: true },
   flykick:   { ts: 1.2,  dmg: 28, range: 1.7, push: 6, react: 'ko', down: true, special: true, dash: 5.5, foot: true },
   spin:      { ts: 1.3,  dmg: 18, range: 1.8, push: 5, react: 'ko', down: true, special: true, foot: true },
+  // pro kicks (Mixamo MMA and martial arts motion capture)
+  mmaround:  { ts: 1.5,  dmg: 13, range: 1.8, push: 1.3, react: 'hithead', next: 'spinback', foot: true },
+  spinback:  { ts: 1.45, dmg: 16, range: 1.85, push: 1.8, react: 'hitbody', next: 'flipkick', foot: true },
+  flipkick:  { ts: 1.35, dmg: 24, range: 1.9, push: 5, react: 'ko', down: true, foot: true },
+  highkick:  { ts: 1.5,  dmg: 14, range: 1.8, push: 1.5, react: 'hithead', next: 'spinback', foot: true },
+  sidekick:  { ts: 1.45, dmg: 14, range: 1.9, push: 4, react: 'hitbody', foot: true },
+  lowkick:   { ts: 1.6,  dmg: 8,  range: 1.6, push: .5, react: 'hitbody', next: 'highkick', foot: true },
+  snapkick:  { ts: 1.5,  dmg: 8,  range: 1.6, push: .8, react: 'hitbody', multi: 2, foot: true },
+  dropkick:  { ts: 1.35, dmg: 20, range: 1.9, push: 6, react: 'ko', down: true, dash: 4, foot: true },
+  frontflip: { ts: 1.35, dmg: 22, range: 1.9, push: 5, react: 'ko', down: true, dash: 3.5, foot: true },
+  bicycle:   { ts: 1.35, dmg: 9,  range: 1.9, push: .8, react: 'hitbody', multi: 3, down: true, special: true, foot: true },
+  aerial:    { ts: 1.3,  dmg: 26, range: 1.95, push: 5.5, react: 'ko', down: true, special: true, foot: true },
+  airkick:   { ts: 1.5,  dmg: 15, range: 1.8, push: 3.5, react: 'ko', down: true, foot: true, air: true },
 };
+const has = k => !!ANIMS[k];
+let CHAIN_P = ['jab', 'cross', 'hook', 'uppercut'], CHAIN_K = ['kick', 'round'];
+function setupMoves() {
+  // jump-kick in the air uses the flying bicycle kick if we have it
+  if (!ANIMS.airkick) { const c = ANIMS.bicycle || ANIMS.flykick; if (c) { ANIMS.airkick = c; } }
+  CHAIN_K = ['kick', has('mmaround') ? 'mmaround' : null, has('spinback') ? 'spinback' : null, has('flipkick') ? 'flipkick' : 'round'].filter(Boolean);
+  for (let i = 0; i < CHAIN_K.length - 1; i++) MOVES[CHAIN_K[i]].next = CHAIN_K[i + 1];
+  if (has('highkick')) MOVES.uppercut.next = 'highkick';
+  for (const c of CREW) if (!has(c.special)) c.special = c.alt && has(c.alt) ? c.alt : 'hurricane';
+}
 // find when the fist or foot is furthest forward (the moment of impact) by sampling the motion capture
 function findHits(ref) {
   const m = SkeletonUtils.clone(CHARS[ref].scene); const mixer = new THREE.AnimationMixer(m);
@@ -332,10 +389,10 @@ class Fighter {
     // gang colour ring under their feet
     this.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: o.col, toneMapped: false, transparent: true, opacity: o.boss ? .95 : .7, side: THREE.DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = .03; if (o.boss) this.ring.scale.setScalar(1.4); this.root.add(this.ring);
-    if (o.boss) { this.aura = new THREE.PointLight(o.col, 8, 4, 1.6); this.aura.position.y = 1.4; this.root.add(this.aura); }
+    if (o.boss) { this.aura = new THREE.PointLight(o.col, 3, 3.5, 1.6); this.aura.position.set(0, 2.2, -.8); this.root.add(this.aura); }
     this.mixer = new THREE.AnimationMixer(this.model); this.acts = {};
     this.state = 'idle'; this.t = 0; this.cur = null; this.kb = 0; this.vx = 0; this.walk = 0; this.meter = 0; this.combo = 0; this.comboT = 0;
-    this.blocking = false; this.aiT = rnd(.2, .8); this.flash = 0; this.fade = 1; this.downT = 0;
+    this.y = 0; this.vy = 0; this.air = false; this.hitsTaken = []; this.blocking = false; this.aiT = rnd(.2, .8); this.flash = 0; this.fade = 1; this.downT = 0;
     this.play('idle', 0);
   }
   act(name) {
@@ -356,11 +413,18 @@ class Fighter {
     a.reset(); a.time = from; a.setEffectiveTimeScale(speed); a.setEffectiveWeight(1);
     a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.fadeIn(fade).play(); this.cur = a; this.curName = name;
   }
+  jump() {
+    if (this.air || this.busy || !this.alive) return false;
+    this.vy = 9; this.air = true; this.state = 'air'; this.blocking = false; sfx.whoosh();
+    if (ANIMS.jump) this.play('jump', .06, true, 1.6, ANIMS.jump.duration * .22); else this.play('run', .08, false, .7);
+    return true;
+  }
   get busy() { return ['attack', 'hit', 'down', 'ko', 'win', 'dizzy', 'cine', 'getup'].includes(this.state); }
   get alive() { return this.state !== 'ko'; }
   get hittable() { return this.alive && !['down', 'getup', 'dizzy', 'cine'].includes(this.state) && !this.entering; }
   attack(kind) {
     if (!this.alive || ['win', 'hit', 'down', 'getup', 'dizzy', 'cine'].includes(this.state)) return;
+    if (this.air && this.state !== 'attack' && !MOVES[kind]?.special) kind = 'airkick';
     const mv = MOVES[kind]; if (!mv || !ANIMS[kind]) return;
     if (this.state === 'attack') { // chain into the next move once the current one has landed
       if (this.t > .08 && (this.mv.next === kind || kind === 'chain')) this.queued = kind === 'chain' ? this.mv.next : kind; return; // buffered: fires the moment the current strike lands
@@ -378,6 +442,9 @@ class Fighter {
       burst(new THREE.Vector3((this.x + attacker.x) / 2, 1.3, this.z), 0xffffff, 8, 3, false); this.meter = Math.min(1, this.meter + .06); return 'block';
     }
     this.hp -= dmg; this.flash = .12; this.face = attacker.x > this.x ? 1 : -1;
+    if (this.air) this.vy = Math.max(this.vy, 3);
+    // swarmed: after a flurry of hits you get knocked down (and get a breather while you get up)
+    if (this.isPlayer) { const now = performance.now(); this.hitsTaken = this.hitsTaken.filter(t => now - t < 1400); this.hitsTaken.push(now); if (this.hitsTaken.length >= 4 && this.hp > 0) { this.hitsTaken = []; mv = Object.assign({}, mv, { down: true, push: Math.max(mv.push, 3) }); attacker = Object.assign({}, attacker, { boss: true, x: attacker.x }); } }
     this.kb = Math.sign(this.x - attacker.x || 1) * mv.push;
     this.meter = Math.min(1, this.meter + .07 * this.meterRate);
     if (this.hp <= 0) {
@@ -401,7 +468,9 @@ class Fighter {
     const targetRot = this.face > 0 ? Math.PI / 2 : -Math.PI / 2;
     this.model.rotation.y += (targetRot - this.model.rotation.y) * Math.min(1, dt * 14);
     this.x += this.kb * dt; this.kb *= Math.pow(.02, dt);
-    if (['idle', 'walk', 'back', 'block', 'run'].includes(this.state)) {
+    if (this.state === 'air') {
+      const want = this.walk * (this.isPlayer ? 3.4 : 3) * this.spd; this.vx += (want - this.vx) * Math.min(1, dt * 6); this.x += this.vx * dt;
+    } else if (['idle', 'walk', 'back', 'block', 'run'].includes(this.state)) {
       const fast = this.entering, want = this.walk * (fast ? 4.2 : this.isPlayer ? 2.9 : 2.3) * this.spd;
       this.vx += (want - this.vx) * Math.min(1, dt * 12); this.x += this.vx * dt;
       const fwd = Math.sign(this.walk) === this.face;
@@ -415,15 +484,33 @@ class Fighter {
         else this.play('idle', .2);
       }
       if (ns === 'block' && this.cur && ANIMS.block && this.cur.time > ANIMS.block.duration * .45) this.cur.paused = true;
-    } else this.vx = 0;
+    } else if (this.state !== 'attack' || !this.air) this.vx = 0; else this.x += this.vx * dt;
     // keep bodies apart
-    if (this.alive && this.hittable) for (const o of [P, ...enemies]) {
-      if (o === this || !o.hittable) continue;
+    if (this.alive && this.hittable && P) for (const o of [P, ...enemies]) {
+      if (o === this || !o.hittable || Math.abs(o.y - this.y) > 1) continue;
       const gap = .75, d = o.x - this.x;
       if (Math.abs(d) < gap) this.x -= Math.sign(d || (this.isPlayer ? -1 : 1)) * (gap - Math.abs(d)) * .5;
     }
     const lim = ARENA + (this.entering ? 6 : 0); this.x = clamp(this.x, -lim, lim);
-    this.root.position.set(this.x, 0, this.z);
+    // crates, rocks and ledges: solid from the side, you can jump up and fight on top
+    this.blockedBy = 0;
+    for (const pl of PLATS) {
+      if (this.y >= pl.top - .08) continue;
+      const a = pl.x0 - .3, b = pl.x1 + .3;
+      if (this.x > a && this.x < b) { const toLeft = this.x - a < b - this.x; this.blockedBy = toLeft ? 1 : -1; this.x = toLeft ? a : b; this.kb = 0; }
+    }
+    if (this.state !== 'cine') {
+      const g = groundAt(this.x);
+      if (this.air || this.y > g + .01) {
+        this.air = true; this.vy -= 24 * dt; this.y += this.vy * dt;
+        if (this.y <= g && this.vy <= 0) {
+          this.y = g; this.vy = 0; this.air = false;
+          if (this.state === 'air') { this.state = 'idle'; this.cur = null; burst(new THREE.Vector3(this.x, this.y + .05, this.z), 0xbbbbcc, 8, 2.5, false); }
+          if (this.state === 'attack' && this.kind === 'airkick') this.cancelT = this.cancelT || this.t;
+        }
+      } else this.y = g;
+    }
+    this.root.position.set(this.x, this.y, this.z);
     if (this.state === 'attack') {
       const mv = this.mv, D = mv.dur / (mv.ts * this.spd);
       if (mv.dash && this.t > D * .12 && this.t < D * .55) this.x += this.face * mv.dash * dt;
@@ -436,7 +523,7 @@ class Fighter {
         this.hitIdx++; let landed = false;
         for (const f of this.targets()) {
           const d = (f.x - this.x) * this.face;
-          if (d > -.2 && d <= mv.range) {
+          if (d > -.2 && d <= mv.range && Math.abs(f.y - this.y) < 1.1) {
             const last = this.hitIdx === mv.hits.length;
             const m2 = mv.multi && !last ? Object.assign({}, mv, { down: false }) : mv;
             const r = f.takeHit(mv.dmg * this.power, m2, this); onHit(this, f, r, mv); landed = true;
@@ -447,7 +534,7 @@ class Fighter {
       }
       if (this.cancelT && this.t >= this.cancelT) this.cancelOK = true;
       const endAt = this.queued ? this.cancelT || D : Math.min(D, (this.cancelT || D) + .38);
-      if (this.t >= endAt) { this.cancelT = 0; const q = this.queued; this.state = 'idle'; this.cur && (this.cur.paused = false); this.cur = null; if (q) this.attack(q); }
+      if (this.t >= endAt) { this.cancelT = 0; const q = this.queued; this.state = this.air ? 'air' : 'idle'; this.cur && (this.cur.paused = false); this.cur = null; if (q) this.attack(q); }
     } else if (this.state === 'hit') {
       if (this.t >= this.stun) { this.state = 'idle'; this.cur = null; }
     } else if (this.state === 'down') {
@@ -465,7 +552,7 @@ class Fighter {
 
 /* ================= game state ================= */
 let P = null, enemies = [], turf = null, mode = 'title', waves = [], waveNo = 0, bossOut = false, bossF = null;
-let hitstop = 0, slowmo = 1, slowT = 0, shake = 0, stats = null, heat = 0, runCash = 0, timeLeft = 0, round = 1, wins = [0, 0];
+let camKick = 0, hitstop = 0, slowmo = 1, slowT = 0, shake = 0, stats = null, heat = 0, runCash = 0, timeLeft = 0, round = 1, wins = [0, 0];
 let finishT = 0, cine = null, sirenT = 0, swatT = 0;
 const camPos = new THREE.Vector3(0, 1.8, 6), camLook = new THREE.Vector3(0, 1.1, 0);
 const nearestEnemy = () => { let best = null, bd = 1e9; for (const e of enemies) if (e.alive && !e.entering) { const d = Math.abs(e.x - P.x); if (d < bd) { bd = d; best = e; } } return best; };
@@ -483,9 +570,9 @@ function spawnEnemy(kind, side, char) {
   const x = clamp(P.x + side * rnd(7, 9), -ARENA - 5, ARENA + 5);
   let e;
   if (kind === 'boss') e = new Fighter({ boss: true, char: T.boss.char, name: T.boss.name, her: T.boss.her, size: T.boss.size, col: T.col, hp: 150 + lv * 40, power: .8 + lv * .12, spd: .95 + lv * .04, meterRate: .8 + lv * .1, x, face: -side, special: 'spin' });
-  else if (kind === 'swat') e = new Fighter({ char: 'swat', name: 'SWAT', col: 0x3b7bff, hp: 55 + lv * 8, power: .75 + lv * .08, spd: 1, x, z: rnd(-.5, .5), face: -side });
-  else e = new Fighter({ char, name: T.gang.toUpperCase(), col: T.col, size: CHAR_H[char] * rnd(.95, 1.05), hp: 36 + lv * 9, power: .5 + lv * .08, spd: .92 + lv * .035, x, z: rnd(-.6, .6), face: -side });
-  e.entering = true; enemies.push(e); if (kind === 'boss') bossF = e; return e;
+  else if (kind === 'swat') e = new Fighter({ swatTag: 1, char: 'swat', name: 'SWAT', col: 0x3b7bff, hp: 55 + lv * 8, power: .75 + lv * .08, spd: 1, x, z: rnd(-.5, .5), face: -side });
+  else e = new Fighter({ char, name: T.gang.toUpperCase(), col: T.col, size: CHAR_H[char] * rnd(.95, 1.05), hp: 36 + lv * 9, power: .62 + lv * .08, spd: .92 + lv * .035, x, z: rnd(-.6, .6), face: -side });
+  e.entering = true; e.swat = kind === 'swat'; enemies.push(e); if (kind === 'boss') bossF = e; return e;
 }
 async function startTurf(i) {
   turf = TURFS[i]; mode = 'loading'; applyTheme(i);
@@ -497,7 +584,7 @@ async function startTurf(i) {
   makePlayer(0); round = 1; wins = [0, 0];
   heat = 0; runCash = 0; stats = { maxCombo: 0, hits: 0, kos: 0, dmgTaken: 0, finisher: false };
   waveNo = 0; bossOut = false; timeLeft = turf.type === 'survive' ? 40 : 0;
-  waves = turf.type === 'clear' ? [2, 3, 3] : [];
+  waves = turf.type === 'clear' ? [3, 4, 4] : [];
   showScreen(null); $('hud').style.display = 'block'; $('pad').style.display = 'grid'; $('keys').classList.add('on');
   $('mission').textContent = turf.type === 'duel' ? `${turf.boss.name} · BEST OF 3` : turf.type === 'survive' ? `SURVIVE THE ${turf.gang.toUpperCase()}` : `CLEAR OUT THE ${turf.gang.toUpperCase()}`;
   if (turf.type === 'duel') return startRound();
@@ -516,7 +603,7 @@ function nextWave() {
   if (turf.type === 'survive') return; // survive mode keeps the gang coming until the clock runs out
   if (waveNo < waves.length) {
     const n = waves[waveNo++]; if (waveNo > 1) { shout(`WAVE ${waveNo}`, '#20e3ff'); P.hp = Math.min(P.maxHp, P.hp + P.maxHp * .15); }
-    for (let i = 0; i < n; i++) setTimeout(() => { if (mode === 'fight') spawnEnemy('thug', i % 2 ? -1 : 1, pick(turf.thugs)); }, i * 700);
+    for (let i = 0; i < n; i++) setTimeout(() => { if (mode === 'fight') spawnEnemy('thug', i % 2 ? -1 : 1, pick(turf.thugs)); }, i * 350);
   } else if (!bossOut) bossArrives();
 }
 function bossArrives() {
@@ -544,8 +631,11 @@ function onHit(att, def, r, mv) {
   if (r === 'block' || !r) return;
   const pos = new THREE.Vector3((att.x + def.x) / 2, mv.foot ? 1.1 : 1.5, def.z + .1);
   const big = mv.down || mv.special;
-  hitstop = Math.max(hitstop, big ? .1 : .055); shake = Math.max(shake, def.isPlayer ? .2 : big ? .2 : .08); sfx.hit(big);
-  burst(pos, att.isPlayer ? 0xfff2c0 : 0xff3355, big ? 28 : 14, big ? 7 : 5);
+  hitstop = Math.max(hitstop, big ? .13 : mv.foot ? .08 : .06); shake = Math.max(shake, def.isPlayer ? .22 : big ? .3 : mv.foot ? .14 : .09); sfx.hit(big || mv.foot);
+  burst(pos, att.isPlayer ? 0xfff2c0 : 0xff3355, big ? 34 : 16, big ? 8 : 5);
+  burst(pos, 0x9a0010, big ? 22 : mv.foot ? 10 : 5, big ? 6 : 4, false); // blood
+  camKick = big ? .16 : mv.foot ? .08 : .04;
+  if (mv.foot && !def.isPlayer && (mv.down || MOVES[att.kind] === mv && ['spinback', 'flipkick', 'aerial', 'frontflip', 'dropkick', 'highkick', 'airkick'].includes(att.kind))) { slowmo = .3; slowT = .28; if (att.isPlayer && Math.random() < .5) shout(pick(['BRUTAL!', 'CRUSHED!', 'SAVAGE!', 'FLAWLESS!']), '#ff1f3d'); }
   if (big && !def.isPlayer && mv.down) { slowmo = .4; slowT = .22; }
   if (att.isPlayer) {
     att.combo++; att.comboT = 1.3; att.meter = Math.min(1, att.meter + .06 * att.meterRate);
@@ -654,7 +744,7 @@ function aiThink(dt) {
   if (mode !== 'fight') { for (const e of enemies) if (e.state !== 'win') { e.walk = 0; e.blocking = false; } return; }
   const lv = TURFS.indexOf(turf);
   const active = enemies.filter(e => e.alive && !e.entering && e.hittable).sort((a, b) => Math.abs(a.x - P.x) - Math.abs(b.x - P.x));
-  const maxAggro = lv >= 4 ? 3 : lv >= 2 ? 2 : 1;
+  const maxAggro = 99; // the whole gang comes at you at once
   active.forEach((e, i) => {
     e.aiT -= dt;
     const d = Math.abs(P.x - e.x), dir = Math.sign(P.x - e.x), aggro = i < maxAggro || e.boss;
@@ -663,25 +753,34 @@ function aiThink(dt) {
     }
     if (P.state !== 'attack') e.blockRolled = false;
     if (e.aiT > 0) return;
-    e.aiT = rnd(.45, .85) - lv * .05; e.blocking = false;
+    e.aiT = rnd(.28, .6) - lv * .035; e.blocking = false;
+    if (e.air) { e.walk = dir; if (d < 1.7 && e.state !== 'attack') e.attack('airkick'); return; }
+    // jump up after you, or over a crate in the way
+    if ((P.y > e.y + .4 && d < 2.6) || (e.blockedBy && Math.random() < .8)) { e.walk = dir; if (e.jump()) { e.aiT = .2; return; } }
+    // flashy entries: jump-kick and drop-kick from range
+    if (d > 2.2 && d < 3.6 && Math.random() < .18 + lv * .05) {
+      const fancy = ['dropkick', 'frontflip'].filter(has);
+      if (e.boss && fancy.length && Math.random() < .5) { e.attack(pick(fancy)); return; }
+      e.walk = dir; if (e.jump()) return;
+    }
     if (!aggro) { const want = 2.7 + (i - maxAggro) * .7; e.walk = d > want + .4 ? dir * .7 : d < want - .4 ? -dir * .6 : 0; return; }
-    if (e.boss && e.meter >= 1 && d < 1.8 && Math.random() < .55) { e.walk = 0; e.attack('spin'); return; }
+    if (e.boss && e.meter >= 1 && d < 1.9 && Math.random() < .55) { e.walk = 0; e.attack(pick(['spin', 'aerial', 'bicycle'].filter(has))); return; }
     if (d > 1.3) { e.walk = dir; return; }
     e.walk = 0;
     if (Math.random() < (e.boss ? .55 : .4) + lv * .06) {
-      const k = pick(e.boss ? ['jab', 'cross', 'hook', 'kick', 'uppercut'] : ['jab', 'jab', 'cross', 'hook', 'kick']); e.attack(k);
-      if (Math.random() < .12 + lv * .08 && (e.boss || e.kind === 'jab')) setTimeout(() => e.attack('chain'), 260);
+      const k = pick((e.boss ? ['jab', 'cross', 'hook', 'kick', 'uppercut', 'spinback', 'highkick', 'sidekick', 'mmaround', 'round'] : ['jab', 'jab', 'cross', 'hook', 'kick', 'lowkick', 'snapkick', 'mmaround']).filter(has)); e.attack(k);
+      if (Math.random() < .25 + lv * .08) setTimeout(() => e.attack('chain'), 220);
       if (e.boss) e.meter = Math.min(1, e.meter + .14);
     } else if (Math.random() < .5) e.walk = -dir * .8;
   });
-  for (const e of enemies) if (e.entering) { e.walk = Math.sign(P.x - e.x); if (Math.abs(e.x) <= ARENA - .3 && Math.abs(P.x - e.x) < 5) { e.entering = false; e.walk = 0; } }
+  for (const e of enemies) if (e.entering) { e.walk = Math.sign(P.x - e.x); if (e.blockedBy) e.jump(); if (Math.abs(e.x) <= ARENA - .3) { e.entering = false; e.walk = 0; e.aiT = 0; } }
   // survive mode: keep the gang coming
   if (turf.type === 'survive' && !bossOut) {
-    if (enemies.filter(e => e.alive).length < 3 + Math.min(2, lv)) { if (!spawnTO) spawnTO = setTimeout(() => { spawnTO = null; if (mode === 'fight' && !bossOut) spawnEnemy('thug', Math.random() < .5 ? -1 : 1, pick(turf.thugs)); }, 700); }
+    if (enemies.filter(e => e.alive).length < 4 + Math.min(2, lv)) { if (!spawnTO) spawnTO = setTimeout(() => { spawnTO = null; if (mode === 'fight' && !bossOut) spawnEnemy('thug', Math.random() < .5 ? -1 : 1, pick(turf.thugs)); }, 700); }
   }
   // wanted stars: from 2 stars the SWAT team starts showing up
   if (stars() >= 2 && !bossOut) { swatT -= dt; if (swatT <= 0) { swatT = 14 - stars() * 1.5; sfx.siren(); spawnEnemy('swat', Math.random() < .5 ? -1 : 1); } }
-  if (turf.type !== 'survive' && enemies.length && enemies.every(e => !e.alive) && !bossF) { if (!waveTO) waveTO = setTimeout(() => { waveTO = null; nextWave(); }, 900); }
+  if (turf.type !== 'survive' && enemies.length && enemies.filter(e => e.alive && !e.swat).length <= (waveNo < waves.length ? 1 : 0) && !bossF) { if (!waveTO) waveTO = setTimeout(() => { waveTO = null; nextWave(); }, 600); }
 }
 let waveTO = null, spawnTO = null;
 
@@ -698,21 +797,40 @@ bindHold('bRight', () => keys.right = true, () => keys.right = false);
 bindHold('bPunch', () => playerAttack('punch'));
 bindHold('bKick', () => playerAttack('kick'));
 bindHold('bSpecial', () => playerAttack('spec'));
+bindHold('bJump', () => { if (mode === 'fight' && P) P.jump(); });
 bindHold('bBlock', () => { if (P) P.blocking = true; }, () => { if (P) P.blocking = false; });
 $('bFinish').addEventListener('pointerdown', e => { e.preventDefault(); doFinisher(); });
 function playerAttack(k) {
   if (mode === 'finish') return doFinisher();
   if (mode !== 'fight' || !P) return;
   if (k === 'spec') return P.attack(ANIMS[P.special] ? P.special : 'hurricane');
-  const chainP = ['jab', 'cross', 'hook', 'uppercut'], chainK = ['kick', 'round'];
-  if (P.state === 'attack') { const ch = k === 'punch' ? chainP : chainK; const i = ch.indexOf(P.kind); if (i >= 0 && i < ch.length - 1) P.attack(ch[i + 1]); else if (k === 'kick' && chainP.includes(P.kind)) P.attack('kick'); return; }
-  P.attack(k === 'punch' ? 'jab' : 'kick');
+  if (P.air) return P.attack('airkick');
+  const chainP = CHAIN_P, chainK = CHAIN_K;
+  if (P.state === 'attack') {
+    const ch = k === 'punch' ? chainP : chainK; const i = ch.indexOf(P.kind);
+    if (i >= 0 && i < ch.length - 1) P.attack(ch[i + 1]);
+    else if (k === 'kick' && P.kind === 'uppercut' && has('highkick')) P.attack('highkick');
+    else if (k === 'kick' && chainP.includes(P.kind)) P.attack(has('mmaround') ? 'mmaround' : 'kick');
+    else if (k === 'kick' && P.kind === 'highkick') P.attack(has('spinback') ? 'spinback' : 'round');
+    return;
+  }
+  const n = nearestEnemy(), d = n ? Math.abs(n.x - P.x) : 9, toward = n && P.walk && Math.sign(P.walk) === Math.sign(n.x - P.x), away = n && P.walk && !toward;
+  if (k === 'kick') {
+    // running in from range: flying drop kick or front flip kick
+    if (toward && d > 2 && d < 4 && (has('dropkick') || has('frontflip'))) return P.attack(has('frontflip') && Math.random() < .5 ? 'frontflip' : has('dropkick') ? 'dropkick' : 'frontflip');
+    // holding back: a big side kick that blasts them away
+    if (away && has('sidekick')) return P.attack('sidekick');
+    return P.attack('kick');
+  }
+  if (away && has('lowkick')) return P.attack('lowkick');
+  P.attack('jab');
 }
 // let a punch chain flow into a kick too
 MOVES.jab.next = 'cross'; MOVES.cross.next = 'hook'; MOVES.hook.next = 'uppercut';
 addEventListener('keydown', e => {
   audio(); if (e.repeat) return; const k = e.key.toLowerCase();
   if (k === 'a' || k === 'arrowleft') keys.left = true; if (k === 'd' || k === 'arrowright') keys.right = true;
+  if ((k === 'w' || k === 'arrowup' || k === ' ') && mode === 'fight' && P) P.jump();
   if (k === 'j') playerAttack('punch'); if (k === 'k') playerAttack('kick'); if (k === 'i') playerAttack('spec'); if (k === 'f') doFinisher();
   if (k === 'l' && P) P.blocking = true;
 });
@@ -764,12 +882,12 @@ function frame() {
   let dt = Math.min(clock.getDelta(), .05); const realDt = dt;
   if (hitstop > 0) { hitstop -= dt; dt = 0; }
   if (slowT > 0) { slowT -= realDt; if (slowT <= 0) slowmo = 1; }
-  dt *= slowmo;
+  dt *= slowmo; const gdt = dt; dt *= 1.3; // faster, harder fights
   if (P) {
     P.walk = mode === 'fight' ? (keys.right ? 1 : 0) - (keys.left ? 1 : 0) : 0;
     if (mode !== 'fight') P.blocking = false;
     aiThink(dt);
-    if (mode === 'fight' && timeLeft > 0) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; if (turf.type === 'survive' && !bossOut) { bossArrives(); } else if (turf.type === 'duel') { if (P.hp / P.maxHp >= bossF.hp / bossF.maxHp) { bossF.hp = 0; bossF.state = 'ko'; bossF.play('ko', .1, true); roundWon(true); } else { P.hp = 0; playerDown(); } } } }
+    if (mode === 'fight' && timeLeft > 0) { timeLeft -= gdt; if (timeLeft <= 0) { timeLeft = 0; if (turf.type === 'survive' && !bossOut) { bossArrives(); } else if (turf.type === 'duel') { if (P.hp / P.maxHp >= bossF.hp / bossF.maxHp) { bossF.hp = 0; bossF.state = 'ko'; bossF.play('ko', .1, true); roundWon(true); } else { P.hp = 0; playerDown(); } } } }
     if (mode === 'finish') { finishT -= realDt; if (finishT <= 0) finishTimeout(); }
     P.update(dt); for (const e of enemies) e.update(dt);
     for (const e of enemies) if (e.gone) e.dispose();
@@ -797,10 +915,10 @@ function frame() {
       let dist = clamp((sep / 2 + .9) / Math.tan(hfov / 2), 3.1, 9.5);
       if (mode === 'finish') dist = 3.2;
       camPos.lerp(new THREE.Vector3(mid, 1.05 + dist * .04, dist), Math.min(1, realDt * 3));
-      camLook.lerp(new THREE.Vector3(mid, 1.55 + dist * .02, 0), Math.min(1, realDt * 4));
+      camLook.lerp(new THREE.Vector3(mid, 1.55 + dist * .02 + P.y * .5, 0), Math.min(1, realDt * 4)); camPos.y += P.y * .02;
     }
   }
-  camera.position.copy(camPos);
+  camera.position.copy(camPos); if (camKick > 0) { camera.position.z -= camKick * 4; camKick = Math.max(0, camKick - realDt * .8); }
   if (shake > 0) { camera.position.x += rnd(-shake, shake); camera.position.y += rnd(-shake, shake); shake = Math.max(0, shake - realDt * 1.2); }
   camera.lookAt(camLook);
   const rp = rain.geometry.attributes.position.array;
@@ -823,7 +941,7 @@ resize(); scene.add(key.target); applyTheme(0);
     $('loadBar').firstChild.style.width = '15%';
     await loadAnims(); $('loadBar').firstChild.style.width = '45%';
     await loadChar(crewMember().char); $('loadBar').firstChild.style.width = '80%';
-    findHits(crewMember().char);
+    setupMoves(); findHits(crewMember().char);
     await loadChar('brute'); $('loadBar').firstChild.style.width = '100%';
     turf = TURFS[0];
     makePlayer(-1.2); P.face = 1;

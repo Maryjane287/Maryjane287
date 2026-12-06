@@ -38,7 +38,8 @@ canvas{display:block;width:100%;height:100%}
 @keyframes shout{0%{opacity:0;transform:scale(2.4)}15%{opacity:1;transform:scale(.95)}25%{transform:scale(1.05)}80%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.1)}}
 /* controls */
 #pad{position:absolute;left:0;right:0;bottom:0;padding:10px 12px 18px;display:none;grid-template-columns:auto 1fr;gap:10px;align-items:end;background:linear-gradient(transparent,rgba(11,6,20,.85) 40%)}
-.dpad{display:flex;gap:10px}
+.dpad{display:grid;grid-template-columns:auto auto;gap:10px}
+#bJump{grid-column:1/3;width:auto;height:56px;border-radius:20px;border-color:#b6ff3b;box-shadow:0 0 14px rgba(182,255,59,.5)}
 .btn{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(255,255,255,.08);backdrop-filter:blur(4px);color:#fff;display:grid;place-items:center;font-family:"Bebas Neue",Impact;font-size:22px;letter-spacing:.04em;touch-action:none}
 .btn.down{transform:scale(.92);background:rgba(255,255,255,.28)}
 .acts{display:grid;grid-template-columns:repeat(2,auto);gap:10px;justify-content:end}
@@ -73,7 +74,7 @@ h2{margin:0;font-size:56px;line-height:.9}
 @media (max-height:760px){
   .panel{padding:12px}.screen{padding:10px}h2{font-size:38px}.ladder{gap:5px;margin:8px 0}.rung{padding:5px 2px;font-size:11px}.rung i{width:18px;height:18px}
   .ups{gap:5px}.up{min-height:40px;padding:6px 10px}.up b{font-size:15px}.up small{font-size:11px}.cta{margin-top:12px;font-size:28px;padding:10px 40px}
-  .logo{font-size:72px}.btn{width:60px;height:60px;font-size:18px}#bPunch,#bKick{width:70px;height:70px;font-size:21px}#bBlock,#bSpecial{width:70px;height:46px}
+  .logo{font-size:72px}.btn{width:60px;height:60px;font-size:18px}#bPunch,#bKick{width:70px;height:70px;font-size:21px}#bBlock,#bSpecial,#bJump{height:46px}#bBlock,#bSpecial{width:70px}
 }
 .keys{position:absolute;left:0;right:0;top:136px;text-align:center;font-size:12px;opacity:.6;pointer-events:none;display:none}
 @media (hover:hover) and (pointer:fine){.keys.on{display:block}}
@@ -133,7 +134,7 @@ h2{margin:0;font-size:56px;line-height:.9}
   <div id="shout" class="big"></div>
   <button id="bFinish">FINISH HIM!</button>
   <div id="pad">
-    <div class="dpad"><div class="btn arrow" id="bLeft">◀</div><div class="btn arrow" id="bRight">▶</div></div>
+    <div class="dpad"><div class="btn" id="bJump">JUMP</div><div class="btn arrow" id="bLeft">◀</div><div class="btn arrow" id="bRight">▶</div></div>
     <div class="acts">
       <div class="btn" id="bBlock">BLOCK</div><div class="btn" id="bSpecial">SPECIAL</div>
       <div class="btn" id="bPunch">PUNCH</div><div class="btn" id="bKick">KICK</div>
@@ -164,7 +165,7 @@ h2{margin:0;font-size:56px;line-height:.9}
     </div>
   </div>
   <div id="flash"></div>
-  <div class="keys" id="keys">Keyboard: A / D move · J punch · K kick · L block · I special · F finish</div>
+  <div class="keys" id="keys">Keyboard: A / D move · W jump · J punch · K kick · L block · I special · F finish</div>
   <div id="loading" class="big"><span id="loadTxt">LOADING THE CITY…</span><div id="loadBar"><i></i></div><small>Real fighters take a moment on slow internet</small></div>
 </div>
 <script type="module" src="./game.js"></script>
