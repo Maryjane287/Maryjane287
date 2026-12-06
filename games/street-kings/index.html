@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Street Kings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: loud, fast, arcade. IDEA: take over a neon city, one street fight at a time.
+   PICTURE: the live 3D arena. COLOUR: near-black violet night, hot pink vs electric cyan, gold for coins.
+   TYPE: Bebas Neue for shouts, Rajdhani for labels. LAYOUT: portrait stage, HUD top, thumb controls bottom. */
+:root{--pink:#ff2d95;--cyan:#20e3ff;--gold:#ffc83d;--ink:#fff;--night:#0b0614}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--night);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:Rajdhani,system-ui,sans-serif;color:var(--ink)}
+#stage{position:absolute;inset:0;margin:auto;max-width:max(calc(100vh*9/16),min(100vw,460px));overflow:hidden;background:#000}
+canvas{display:block;width:100%;height:100%}
+.big{font-family:"Bebas Neue",Impact,sans-serif;letter-spacing:.02em}
+/* HUD */
+#hud{position:absolute;left:0;right:0;top:0;padding:12px 12px 0;pointer-events:none;display:none}
+.bars{display:grid;grid-template-columns:1fr 56px 1fr;gap:8px;align-items:center}
+.bar{height:20px;border-radius:4px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.75);overflow:hidden;position:relative;transform:skewX(-14deg)}
+.bar i{position:absolute;inset:0;transform-origin:left}
+.bar b{position:absolute;inset:0;transform-origin:left;background:#fff;opacity:.85}
+#hpP i{background:linear-gradient(90deg,#0aa9ff,var(--cyan))}
+#hpE{transform:skewX(14deg)}#hpE i,#hpE b{transform-origin:right}#hpE i{background:linear-gradient(270deg,#c4006b,var(--pink))}
+#timer{font-size:40px;text-align:center;line-height:1;text-shadow:0 0 12px var(--pink)}
+.names{display:flex;justify-content:space-between;margin-top:4px;font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:.06em}
+.pips{display:inline-flex;gap:4px;margin:0 6px;vertical-align:middle}.pips span{width:10px;height:10px;border-radius:50%;border:2px solid #fff}.pips span.on{background:var(--gold);border-color:var(--gold);box-shadow:0 0 8px var(--gold)}
+#meterWrap{margin-top:6px;width:46%;height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+#meter{height:100%;width:0;background:linear-gradient(90deg,#7b2bff,var(--cyan));transition:width .1s}
+#meterWrap.full{box-shadow:0 0 12px var(--cyan)}
+#combo{position:absolute;left:14px;top:120px;font-size:44px;line-height:.9;color:var(--gold);text-shadow:0 0 14px #ff7a00,0 3px 0 #a33;opacity:0;transform:scale(.6);transition:transform .12s,opacity .2s}
+#combo small{display:block;font-size:22px;color:#fff}
+/* centre shout */
+#shout{position:absolute;left:0;right:0;top:34%;text-align:center;font-size:96px;line-height:.9;pointer-events:none;opacity:0;text-shadow:0 0 24px var(--pink),0 6px 0 #5a0030}
+#shout.show{animation:shout 1.1s ease-out forwards}
+@keyframes shout{0%{opacity:0;transform:scale(2.4)}15%{opacity:1;transform:scale(.95)}25%{transform:scale(1.05)}80%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.1)}}
+/* controls */
+#pad{position:absolute;left:0;right:0;bottom:0;padding:10px 12px 18px;display:none;grid-template-columns:auto 1fr;gap:10px;align-items:end;background:linear-gradient(transparent,rgba(11,6,20,.85) 40%)}
+.dpad{display:flex;gap:10px}
+.btn{width:74px;height:74px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(255,255,255,.08);backdrop-filter:blur(4px);color:#fff;display:grid;place-items:center;font-family:"Bebas Neue",Impact;font-size:22px;letter-spacing:.04em;touch-action:none}
+.btn.down{transform:scale(.92);background:rgba(255,255,255,.28)}
+.acts{display:grid;grid-template-columns:repeat(2,auto);gap:10px;justify-content:end}
+#bPunch{width:86px;height:86px;border-color:var(--pink);box-shadow:0 0 16px rgba(255,45,149,.6),inset 0 0 18px rgba(255,45,149,.35);font-size:26px}
+#bKick{width:86px;height:86px;border-color:var(--cyan);box-shadow:0 0 16px rgba(32,227,255,.55),inset 0 0 18px rgba(32,227,255,.3);font-size:26px}
+#bBlock{border-radius:20px;height:56px;width:86px}
+#bSpecial{border-radius:20px;height:56px;width:86px;opacity:.45}
+#bSpecial.ready{opacity:1;border-color:var(--gold);box-shadow:0 0 22px var(--gold);animation:pulse .8s infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 6px var(--gold)}}
+.arrow{font-size:34px}
+/* menus */
+.screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:safe center;overflow-y:auto;touch-action:pan-y;text-align:center;padding:24px;background:radial-gradient(circle at 50% 35%,rgba(255,45,149,.18),rgba(11,6,20,.55) 60%)}
+.screen.on{display:flex}
+.logo{font-size:96px;line-height:.82;margin:0;text-shadow:0 0 18px var(--pink),0 0 40px var(--pink)}
+.logo span{display:block;color:var(--cyan);text-shadow:0 0 18px var(--cyan),0 0 40px var(--cyan)}
+.cta{margin-top:28px;font-family:"Bebas Neue",Impact;font-size:34px;letter-spacing:.06em;padding:14px 46px;border-radius:999px;border:0;color:#160010;background:linear-gradient(90deg,var(--pink),#ff7ac6);box-shadow:0 0 28px rgba(255,45,149,.7);cursor:pointer}
+.cta:active{transform:scale(.96)}
+.sub{font-size:18px;opacity:.85;margin-top:10px;font-weight:600}
+.panel{width:100%;max-width:420px;background:rgba(15,8,28,.82);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:18px;backdrop-filter:blur(6px)}
+.coins{color:var(--gold);font-weight:700;font-size:20px}
+.ladder{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.rung{border-radius:12px;padding:8px 4px;background:rgba(255,255,255,.06);font-weight:700;font-size:13px;text-transform:uppercase;border:2px solid transparent}
+.rung i{display:block;width:26px;height:26px;border-radius:50%;margin:0 auto 4px}
+.rung.done{opacity:.45}.rung.now{border-color:var(--pink);box-shadow:0 0 14px rgba(255,45,149,.6)}
+.ups{display:grid;gap:8px;margin-top:8px}
+.up{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.06);text-align:left;border:0;color:#fff;font:inherit;cursor:pointer;min-height:48px}
+.up b{font-size:17px}.up small{display:block;opacity:.7;font-size:13px}
+.up .cost{color:var(--gold);font-weight:700}.up[disabled]{opacity:.45}
+.dots{display:inline-flex;gap:3px;margin-left:6px}.dots s{width:8px;height:8px;border-radius:2px;background:rgba(255,255,255,.2);text-decoration:none}.dots s.on{background:var(--cyan)}
+h2{margin:0;font-size:56px;line-height:.9}
+.res{font-size:22px;font-weight:700;margin:6px 0}
+@media (max-height:760px){
+  .panel{padding:12px}.screen{padding:10px}h2{font-size:38px}.ladder{gap:5px;margin:8px 0}.rung{padding:5px 2px;font-size:11px}.rung i{width:18px;height:18px}
+  .ups{gap:5px}.up{min-height:40px;padding:6px 10px}.up b{font-size:15px}.up small{font-size:11px}.cta{margin-top:12px;font-size:28px;padding:10px 40px}
+  .logo{font-size:72px}.btn{width:60px;height:60px;font-size:18px}#bPunch,#bKick{width:70px;height:70px;font-size:21px}#bBlock,#bSpecial{width:70px;height:46px}
+}
+.keys{position:absolute;left:0;right:0;top:136px;text-align:center;font-size:12px;opacity:.6;pointer-events:none;display:none}
+@media (hover:hover) and (pointer:fine){.keys.on{display:block}}
+#loading{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:14px;font-size:40px;background:var(--night)}
+#loading small{font-family:Rajdhani;font-size:16px;opacity:.7}
+#loadBar{width:220px;height:6px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden}#loadBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pink),var(--cyan));transition:width .2s}
+/* GTA style status */
+#status{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+#stars{font-size:22px;letter-spacing:2px;color:rgba(255,255,255,.25)}#stars b{color:#fff;text-shadow:0 0 10px #fff}
+#stars.flash b{animation:star .35s infinite alternate}@keyframes star{to{color:#ff3b3b;text-shadow:0 0 12px #ff3b3b}}
+#cash{font-family:"Bebas Neue",Impact;font-size:30px;color:#7dff7a;text-shadow:0 0 10px rgba(125,255,122,.6),0 2px 0 #063}
+.pop{position:absolute;font-family:"Bebas Neue",Impact;font-size:30px;color:#7dff7a;text-shadow:0 2px 0 #063,0 0 10px #000;pointer-events:none;animation:pop 1s ease-out forwards}
+@keyframes pop{0%{opacity:0;transform:translateY(0) scale(.6)}15%{opacity:1;transform:translateY(-8px) scale(1.15)}100%{opacity:0;transform:translateY(-60px) scale(1)}}
+#mission{position:absolute;left:0;right:0;top:112px;text-align:center;font-weight:700;font-size:15px;letter-spacing:.05em;text-transform:uppercase;pointer-events:none;text-shadow:0 2px 6px #000}
+#bFinish{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);display:none;font-family:"Bebas Neue",Impact;font-size:40px;padding:12px 34px;border-radius:18px;border:3px solid #fff;color:#fff;background:linear-gradient(180deg,#ff1f3d,#8a0016);box-shadow:0 0 30px #ff1f3d;animation:pulse2 .45s infinite alternate;cursor:pointer;z-index:5}
+@keyframes pulse2{to{transform:translateX(-50%) scale(1.08);box-shadow:0 0 50px #ff1f3d}}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#bars2{position:absolute;inset:0;pointer-events:none}#bars2:before,#bars2:after{content:"";position:absolute;left:0;right:0;height:0;background:#000;transition:height .35s}#bars2:before{top:0}#bars2:after{bottom:0}
+#bars2.on:before,#bars2.on:after{height:11%}
+/* city map */
+.city{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.turf{position:relative;border-radius:14px;padding:10px 10px 8px;text-align:left;background:rgba(255,255,255,.05);border:2px solid rgba(255,255,255,.08);font-weight:700;overflow:hidden}
+.turf b{display:block;font-family:"Bebas Neue",Impact;font-size:22px;letter-spacing:.03em;font-weight:400}
+.turf small{display:block;font-size:12px;opacity:.75}
+.turf .own{position:absolute;right:8px;top:8px;width:12px;height:12px;border-radius:50%}
+.turf.now{border-color:var(--gold);box-shadow:0 0 16px rgba(255,200,61,.5)}
+.turf.mine{background:linear-gradient(135deg,rgba(32,227,255,.22),rgba(32,227,255,.04))}
+.turf.lock{opacity:.4}
+.tabs{display:flex;gap:6px;justify-content:center;margin-top:10px}
+.tab{flex:1;padding:9px 4px;border-radius:12px;border:0;background:rgba(255,255,255,.08);color:#fff;font:700 15px Rajdhani;text-transform:uppercase;letter-spacing:.06em;cursor:pointer}
+.tab.on{background:var(--pink);color:#160010}
+.roster{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.card{border-radius:14px;padding:10px 6px;background:rgba(255,255,255,.06);border:2px solid transparent;font-weight:700;cursor:pointer;color:#fff;font-family:Rajdhani}
+.card b{display:block;font-family:"Bebas Neue",Impact;font-size:26px;font-weight:400}.card small{display:block;font-size:12px;opacity:.75}
+.card.sel{border-color:var(--cyan);box-shadow:0 0 16px rgba(32,227,255,.6)}.card .price{color:var(--gold)}
+.face{width:56px;height:56px;margin:0 auto 4px;border-radius:50%;display:grid;place-items:center;font-family:"Bebas Neue";font-size:30px}
+.daily{margin-top:10px;padding:10px;border-radius:14px;background:linear-gradient(90deg,rgba(255,200,61,.25),rgba(255,45,149,.2));font-weight:700}
+@media (max-height:760px){.city{gap:5px;margin:8px 0}.turf{padding:6px 8px}.turf b{font-size:18px}.roster{gap:5px}.card b{font-size:20px}.face{width:40px;height:40px;font-size:22px}}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="bars2"></div>
+  <div id="hud">
+    <div class="bars">
+      <div class="bar" id="hpP"><b></b><i></i></div>
+      <div id="timer" class="big"></div>
+      <div class="bar" id="hpE"><b></b><i></i></div>
+    </div>
+    <div class="names"><span id="nameP">You<span class="pips" id="pipsP"></span></span><span><span class="pips" id="pipsE"></span><span id="nameE"></span></span></div>
+    <div id="status"><div id="meterWrap"><div id="meter"></div></div><div id="stars"></div><div id="cash">$0</div></div>
+  </div>
+  <div id="mission"></div>
+  <div id="combo" class="big"></div>
+  <div id="shout" class="big"></div>
+  <button id="bFinish">FINISH HIM!</button>
+  <div id="pad">
+    <div class="dpad"><div class="btn arrow" id="bLeft">◀</div><div class="btn arrow" id="bRight">▶</div></div>
+    <div class="acts">
+      <div class="btn" id="bBlock">BLOCK</div><div class="btn" id="bSpecial">SPECIAL</div>
+      <div class="btn" id="bPunch">PUNCH</div><div class="btn" id="bKick">KICK</div>
+    </div>
+  </div>
+  <div class="screen on" id="sTitle">
+    <h1 class="logo big">STREET<span>KINGS</span></h1>
+    <div class="sub">Six gangs own this city. Take it back, one street at a time.</div>
+    <button class="cta" id="goTitle">TAP TO START</button>
+  </div>
+  <div class="screen" id="sCity">
+    <div class="panel">
+      <h2 class="big" id="cityTitle">THE CITY</h2>
+      <div class="coins" id="cityCash"></div>
+      <div class="tabs"><button class="tab on" data-tab="map">Turf</button><button class="tab" data-tab="crew">Fighters</button><button class="tab" data-tab="gym">Gym</button></div>
+      <div id="tabMap"><div class="city" id="city"></div><div class="sub" id="missionText"></div></div>
+      <div id="tabCrew" style="display:none"><div class="roster" id="roster"></div><div class="sub" id="crewText"></div></div>
+      <div id="tabGym" style="display:none"><div class="ups" id="ups"></div></div>
+      <div id="daily"></div>
+      <button class="cta" id="goFight">FIGHT!</button>
+    </div>
+  </div>
+  <div class="screen" id="sResult">
+    <div class="panel">
+      <h2 class="big" id="resTitle">YOU WIN</h2>
+      <div id="resBody"></div>
+      <button class="cta" id="goNext">CONTINUE</button>
+    </div>
+  </div>
+  <div id="flash"></div>
+  <div class="keys" id="keys">Keyboard: A / D move · J punch · K kick · L block · I special · F finish</div>
+  <div id="loading" class="big"><span id="loadTxt">LOADING THE CITY…</span><div id="loadBar"><i></i></div><small>Real fighters take a moment on slow internet</small></div>
+</div>
+<script type="module" src="./game.js"></script>
+</body>
+</html>
