@@ -91,15 +91,20 @@ function resize() {
   renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { document.body.classList.remove('kb'); } });
+new ResizeObserver(resize).observe(stage);
 
 /* ---------- textures made in code ---------- */
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
-const windowTex = canvasTex(256, 512, (g, w, h) => {
-  g.fillStyle = '#0d0818'; g.fillRect(0, 0, w, h);
-  for (let y = 12; y < h; y += 26) for (let x = 10; x < w; x += 22) {
-    const r = Math.random(); g.fillStyle = r < .55 ? '#120c20' : r < .75 ? '#ffcf7a' : r < .88 ? '#ff6fb5' : '#7fe8ff';
-    g.globalAlpha = r < .55 ? 1 : rnd(.5, 1); g.fillRect(x, y, 12, 16); g.globalAlpha = 1;
-  }
+const windowTex = canvasTex(512, 1024, (g, w, h) => {
+  g.fillStyle = '#0b0912'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 4) { g.fillStyle = `rgba(255,255,255,${Math.random() * .025})`; g.fillRect(0, y, w, 4); }
+  for (let y = 10; y < h; y += 15) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y - 3, w, 2);
+    for (let x = 6; x < w; x += 9) {
+      const r = Math.random(); if (r < .62) { g.fillStyle = '#0e0c16'; g.fillRect(x, y, 5, 8); continue; }
+      const c = r < .86 ? [255, 196 + Math.random() * 30, 120] : r < .95 ? [170, 210, 255] : [255, 120, 190]; const a = rnd(.35, .95);
+      g.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`; g.fillRect(x, y, 5, 8);
+    } }
 });
 windowTex.wrapS = windowTex.wrapT = THREE.RepeatWrapping;
 const groundTex = canvasTex(512, 512, (g, w, h) => {
@@ -193,6 +198,12 @@ const crateTex = canvasTex(256, 256, (g, w, h) => {
   g.beginPath(); g.moveTo(10, 10); g.lineTo(w - 10, h - 10); g.stroke();
   for (let y = 0; y < h; y += 32) { g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, y, w, 3); }
 });
+const panelTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 22) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x, 0, 5, h); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 6, 0, 2, h); }
+  for (let i = 0; i < 140; i++) { g.fillStyle = `rgba(${60 + Math.random() * 60},${30 + Math.random() * 30},10,${Math.random() * .35})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, rnd(2, 14), 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 14, w, 14);
+});
 const rockTex = canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = '#5a5450'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 900; i++) { const v = Math.random() * 60 + 50; g.fillStyle = `rgb(${v},${v - 4},${v - 8})`; g.fillRect(Math.random() * w, Math.random() * h, rnd(2, 9), rnd(2, 9)); }
@@ -200,8 +211,8 @@ const rockTex = canvasTex(256, 256, (g, w, h) => {
 function buildPlats(i) {
   if (platGroup) scene.remove(platGroup); platGroup = new THREE.Group(); scene.add(platGroup); PLATS = [];
   for (const d of PLAT_LAYOUT[i]) {
-    const tex = d.kind === 'crate' ? crateTex : d.kind === 'rock' ? rockTex : null;
-    const m = new THREE.Mesh(bGeo, stdMat(tex ? 0xffffff : d.c, { map: tex, roughness: d.kind === 'car' || d.kind === 'container' ? .35 : .85, metalness: d.kind === 'car' || d.kind === 'container' || d.kind === 'vent' ? .6 : .1 }));
+    const tex = d.kind === 'crate' ? crateTex : d.kind === 'rock' ? rockTex : d.kind === 'stone' ? brickTex : d.kind === 'car' ? null : panelTex;
+    const m = new THREE.Mesh(bGeo, stdMat(tex === crateTex || tex === rockTex ? 0xffffff : d.c, { map: tex, roughness: d.kind === 'car' || d.kind === 'container' ? .35 : .85, metalness: d.kind === 'car' || d.kind === 'container' || d.kind === 'vent' ? .6 : .1 }));
     m.scale.set(d.w, d.h, 1.3); m.position.set(d.x, d.h / 2, -.3); m.castShadow = m.receiveShadow = true; platGroup.add(m);
     const edge = new THREE.Mesh(bGeo, glowMat(d.edge)); edge.scale.set(d.w + .04, .05, 1.34); edge.position.set(d.x, d.h, -.3); platGroup.add(edge);
     if (d.kind === 'slot') { const scr = new THREE.Mesh(new THREE.PlaneGeometry(d.w * .7, .5), glowMat(0xffc83d)); scr.position.set(d.x, d.h * .65, .36); platGroup.add(scr); flashers.push({ m: scr, k: 1 }); }
@@ -265,7 +276,7 @@ function burst(pos, col, n = 18, speed = 5, ringOn = true) {
     const v = new THREE.Vector3(rnd(-1, 1), rnd(-.4, 1.2), rnd(-1, 1)).normalize().multiplyScalar(rnd(speed * .4, speed));
     sparks.push({ m, v, life: rnd(.25, .5), t: 0 });
   }
-  if (!ringOn) return;
+  if (!ringOn || true) return;
   const ring = new THREE.Mesh(new THREE.RingGeometry(.05, .12, 24), new THREE.MeshBasicMaterial({ color: col, toneMapped: false, transparent: true, side: THREE.DoubleSide }));
   ring.position.copy(pos); ring.lookAt(camera.position); scene.add(ring); sparks.push({ m: ring, ring: true, t: 0, life: .2 });
 }
@@ -874,7 +885,7 @@ class Fighter {
     if (this.flash > 0) this.flash -= dt;
     if (this.tellT > 0) { this.tellT -= dt; if (!['idle', 'walk', 'back', 'run'].includes(this.state)) this.tellT = 0; else if (this.tellT <= 0) { this.attack(this.tellK); if (this.tellChain) setTimeout(() => this.attack('chain'), 200); } }
     const em = this.flash > 0 ? this.flash * 4 : 0, tg = this.tellT > 0 ? .5 + Math.sin(performance.now() / 30) * .5 : 0, rg = this.rageT > 0 ? .35 + Math.sin(performance.now() / 60) * .15 : 0;
-    for (const m of this.mats) { m.emissive.setRGB(em * .55 + tg * .9 + rg, em * .08 + tg * .35 + rg * .15, em * .05); }
+    for (const m of this.mats) { m.emissive.setRGB(em * .55 + tg * .3 + rg, em * .08 + tg * .04 + rg * .15, em * .05); }
     if (this.rageT > 0) { this.rageT -= dt; if (Math.random() < dt * 25) fireBurst(new THREE.Vector3(this.x + rnd(-.3, .3), this.y + rnd(.2, 1.6), this.z), 1, .6, false); if (this.rageT <= 0) { this.rageT = 0; } }
     if (this.holding) { const e = this.holding; if (!e.alive || e.state !== 'grabbed' || ['hit', 'down', 'ko'].includes(this.state)) { if (e.state === 'grabbed') { e.state = 'idle'; e.cur = null; } this.holding = null; } else { e.x = this.x + this.face * .72; e.y = this.y; e.face = -this.face; e.kb = 0; if (this.state !== 'attack') { this.throwing = e; this.holding = null; e.state = 'hit'; e.stun = 1; this.attack(has('sidekick') ? 'sidekick' : 'thrustkick'); } } }
     if (this.state === 'grabbed' && this.t > 2.5) { this.state = 'idle'; this.cur = null; }
@@ -976,6 +987,8 @@ class Fighter {
       if (this.t > 4.5) { this.sink = (this.t - 4.5) * .7; if (this.sink > 1.6) this.gone = true; }
     }
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
+    if (this.tellT > 0) { this.ring.material.color.set(0xffffff); this.ring.scale.setScalar(1.25 + Math.sin(performance.now() / 25) * .15); }
+    else { this.ring.material.color.set(this.col); this.ring.scale.setScalar(1); }
     this.ring.material.opacity = this.alive ? (this.boss ? .95 : .7) * (.75 + Math.sin(performance.now() / 180) * .25) : this.ring.material.opacity;
   }
   dispose() { this.gone = true; if (this.weapon) unequip(this, false); scene.remove(this.root); this.mixer.stopAllAction(); }
@@ -1019,12 +1032,13 @@ async function startTurf(i) {
   heat = 0; runCash = 0; stats = { maxCombo: 0, hits: 0, kos: 0, dmgTaken: 0, finisher: false };
   waveNo = 0; bossOut = false; timeLeft = turf.type === 'survive' ? 40 : 0;
   if (turf.type !== 'duel') { const ids = Object.keys(WEAPONS); for (const x of [-5.6, 5.9]) if (Math.random() < .8) dropWeapon(pick(ids), x + rnd(-.4, .4)); }
-  waves = turf.type === 'clear' ? (lvNow() ? [3, 4, 4] : [2, 3, 3]) : [];
+  waves = turf.type === 'clear' ? (lvNow() ? [3, 3, 4] : [2, 3, 3]) : [];
   showScreen(null); $('hud').style.display = 'block'; $('pad').style.display = 'grid'; $('keys').classList.add('on');
   $('mission').textContent = turf.type === 'duel' ? `${turf.boss.name} · BEST OF 3` : turf.type === 'survive' ? `SURVIVE THE ${turf.gang.toUpperCase()}` : `CLEAR OUT THE ${turf.gang.toUpperCase()}`;
   if (turf.type === 'duel') return startRound();
   mode = 'intro'; shout(turf.name.toUpperCase(), '#' + turf.col.toString(16).padStart(6, '0')); sfx.bell(); say(turf.name);
   setTimeout(() => { shout('FIGHT!'); say('Fight!'); mode = 'fight'; nextWave(); }, 1500);
+  setTimeout(() => $('keys').classList.remove('on'), 9000);
 }
 function startRound() {
   enemies.forEach(e => e.dispose()); enemies = [];
@@ -1058,7 +1072,8 @@ function moveLearned(kind) {
   const info = MOVE_INFO[kind] || PARKOUR.find(q => q[0] === kind); if (!info) return;
   const el = $('moveName'), fresh = !save.seen.includes(kind);
   if (fresh) { save.seen.push(kind); persist(); stats.newMoves = (stats.newMoves || 0) + 1; }
-  el.innerHTML = (fresh ? '<em>NEW MOVE</em>' : '') + info[0].toUpperCase() + `<small>${save.seen.length} / ${allMoves().length + PARKOUR.length}</small>`;
+  if (!fresh) return;
+  el.innerHTML = '<em>NEW MOVE</em>' + info[0].toUpperCase() + `<small>${info[1]} · ${save.seen.length} / ${allMoves().length + PARKOUR.length}</small>`;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); if (fresh) sfx.coin();
 }
 function shout(txt, col) { const s = $('shout'); s.textContent = txt; s.style.color = col || '#fff'; s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
@@ -1215,7 +1230,7 @@ function aiThink(dt) {
   if (mode !== 'fight') { for (const e of enemies) if (e.state !== 'win') { e.walk = 0; e.blocking = false; } return; }
   const lv = TURFS.indexOf(turf);
   const active = enemies.filter(e => e.alive && !e.entering && e.hittable).sort((a, b) => Math.abs(a.x - P.x) - Math.abs(b.x - P.x));
-  const maxAggro = lv ? 3 : 2; // a few strike at once, the rest circle close and swap in (so the screen stays readable)
+  const maxAggro = lv >= 3 ? 3 : 2; // a few strike at once, the rest circle close and swap in (so the screen stays readable)
   active.forEach((e, i) => {
     e.aiT -= dt;
     const d = Math.abs(P.x - e.x), dir = Math.sign(P.x - e.x), aggro = i < maxAggro || e.boss; if (aggro) e.zWant = null;
@@ -1329,6 +1344,7 @@ function playerJump() {
 // let a punch chain flow into a kick too
 MOVES.jab.next = 'cross'; MOVES.cross.next = 'hook'; MOVES.hook.next = 'uppercut';
 addEventListener('keydown', e => {
+  document.body.classList.add('kb');
   audio(); if (e.repeat) return; const k = e.key.toLowerCase();
   if (k === 'a' || k === 'arrowleft') { keys.left = true; dirTap(-1); } if (k === 'd' || k === 'arrowright') { keys.right = true; dirTap(1); }
   if (k === 'w' || k === 'arrowup' || k === ' ') playerJump();

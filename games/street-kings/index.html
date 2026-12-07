@@ -129,6 +129,9 @@ h2{margin:0;font-size:56px;line-height:.9}
 #qArrow{position:absolute;display:none;pointer-events:none;z-index:4}
 #qArrow b{position:absolute;left:0;top:0;width:0;height:0;border-top:16px solid transparent;border-bottom:16px solid transparent;border-left:30px solid #ffc83d;filter:drop-shadow(0 0 8px #ff8a00) drop-shadow(0 2px 0 #7a3a00)}
 #qArrow span{position:absolute;left:0;top:22px;transform:translateX(-50%);font:800 14px Rajdhani,sans-serif;color:#ffc83d;text-shadow:0 0 6px #000,0 0 10px #ff8a00}
+@media (hover:hover) and (pointer:fine) and (min-aspect-ratio:4/3){#stage{max-width:none}#hud{max-width:760px;margin:0 auto;background:linear-gradient(rgba(5,3,10,.55),transparent);border-radius:0 0 18px 18px;padding-bottom:8px}#combo{left:calc(50% - 360px)}}
+body.kb #pad{display:none!important}
+body.kb .keys.on{display:block}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
 </head>
