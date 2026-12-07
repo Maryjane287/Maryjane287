@@ -113,6 +113,22 @@ h2{margin:0;font-size:56px;line-height:.9}
 .face{width:56px;height:56px;margin:0 auto 4px;border-radius:50%;display:grid;place-items:center;font-family:"Bebas Neue";font-size:30px}
 .daily{margin-top:10px;padding:10px;border-radius:14px;background:linear-gradient(90deg,rgba(255,200,61,.25),rgba(255,45,149,.2));font-weight:700}
 @media (max-height:760px){.city{gap:5px;margin:8px 0}.turf{padding:6px 8px}.turf b{font-size:18px}.roster{gap:5px}.card b{font-size:20px}.face{width:40px;height:40px;font-size:22px}}
+#moveName{position:absolute;left:0;right:0;top:170px;text-align:center;font-size:24px;letter-spacing:.06em;color:#fff;pointer-events:none;opacity:0;text-shadow:0 0 14px #20e3ff,0 3px 0 #04323d}
+#moveName em{display:block;font-style:normal;font-size:16px;color:#ffc83d;text-shadow:0 0 12px #ff8a00}
+#moveName small{display:block;font:700 12px Rajdhani;opacity:.7;letter-spacing:.1em}
+#moveName.show{animation:mvn 1s ease-out forwards}
+@keyframes mvn{0%{opacity:0;transform:translateY(10px) scale(.9)}12%{opacity:1;transform:none}70%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+.moves{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0;max-height:46vh;overflow:auto;text-align:left}
+.mv{position:relative;padding:7px 8px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+.mv b{display:block;font-family:"Bebas Neue",Impact;font-size:18px;font-weight:400;letter-spacing:.03em;opacity:.45}
+.mv small{display:block;font-size:11px;opacity:.7}
+.mv i{position:absolute;right:6px;top:6px;font:700 9px Rajdhani;text-transform:uppercase;letter-spacing:.08em;color:var(--pink);font-style:normal}
+.mv.ok{background:linear-gradient(135deg,rgba(32,227,255,.2),rgba(255,45,149,.1));border-color:rgba(32,227,255,.5)}
+.mv.ok b{opacity:1;color:#fff}
+#fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .4s;z-index:5}
+#qArrow{position:absolute;display:none;pointer-events:none;z-index:4}
+#qArrow b{position:absolute;left:0;top:0;width:0;height:0;border-top:16px solid transparent;border-bottom:16px solid transparent;border-left:30px solid #ffc83d;filter:drop-shadow(0 0 8px #ff8a00) drop-shadow(0 2px 0 #7a3a00)}
+#qArrow span{position:absolute;left:0;top:22px;transform:translateX(-50%);font:800 14px Rajdhani,sans-serif;color:#ffc83d;text-shadow:0 0 6px #000,0 0 10px #ff8a00}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -132,6 +148,7 @@ h2{margin:0;font-size:56px;line-height:.9}
   <div id="mission"></div>
   <div id="combo" class="big"></div>
   <div id="shout" class="big"></div>
+  <div id="moveName" class="big"></div>
   <button id="bFinish">FINISH HIM!</button>
   <div id="pad">
     <div class="dpad"><div class="btn" id="bJump">JUMP</div><div class="btn arrow" id="bLeft">◀</div><div class="btn arrow" id="bRight">▶</div></div>
@@ -149,10 +166,11 @@ h2{margin:0;font-size:56px;line-height:.9}
     <div class="panel">
       <h2 class="big" id="cityTitle">THE CITY</h2>
       <div class="coins" id="cityCash"></div>
-      <div class="tabs"><button class="tab on" data-tab="map">Turf</button><button class="tab" data-tab="crew">Fighters</button><button class="tab" data-tab="gym">Gym</button></div>
+      <div class="tabs"><button class="tab on" data-tab="map">Turf</button><button class="tab" data-tab="crew">Fighters</button><button class="tab" data-tab="gym">Gym</button><button class="tab" data-tab="moves">Moves</button></div>
       <div id="tabMap"><div class="city" id="city"></div><div class="sub" id="missionText"></div></div>
       <div id="tabCrew" style="display:none"><div class="roster" id="roster"></div><div class="sub" id="crewText"></div></div>
       <div id="tabGym" style="display:none"><div class="ups" id="ups"></div></div>
+      <div id="tabMoves" style="display:none"><div class="sub" id="movesHead"></div><div class="moves" id="moves"></div></div>
       <div id="daily"></div>
       <button class="cta" id="goFight">FIGHT!</button>
     </div>
@@ -165,6 +183,7 @@ h2{margin:0;font-size:56px;line-height:.9}
     </div>
   </div>
   <div id="flash"></div>
+  <div id="fade"></div>
   <div class="keys" id="keys">Keyboard: A / D move · W jump · J punch · K kick · L block · I special · F finish</div>
   <div id="loading" class="big"><span id="loadTxt">LOADING THE CITY…</span><div id="loadBar"><i></i></div><small>Real fighters take a moment on slow internet</small></div>
 </div>
