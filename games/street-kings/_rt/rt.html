@@ -44,6 +44,9 @@ function retarget(bvh, model, t0, t1, fps = 30, opt = {}) {
   for (let i = 0; i < n; i++) { smix.setTime(t0 + i / fps); sGroup.updateMatrixWorld(true); fw.set(0,0,1).applyQuaternion(sb.Hips.getWorldQuaternion(new THREE.Quaternion())); sx += fw.x; sz += fw.z; }
   let yaw = Math.atan2(sx, sz);
   if (opt.hipsYaw != null) yaw -= opt.hipsYaw * Math.PI / 180;
+  if (opt.guard) { let gx = 0, gz = 0; const l = new THREE.Vector3(), r = new THREE.Vector3(), h = new THREE.Vector3();
+    for (let i = 0; i < n; i++) { smix.setTime(t0 + i / fps); sGroup.updateMatrixWorld(true); sb.LeftHand.getWorldPosition(l); sb.RightHand.getWorldPosition(r); sb.Hips.getWorldPosition(h); gx += (l.x + r.x) / 2 - h.x; gz += (l.z + r.z) / 2 - h.z; }
+    yaw = Math.atan2(gx, gz) + (opt.guard - 0) * Math.PI / 180; }
   if (opt.eff) { let best = -1; const e = new THREE.Vector3(), h = new THREE.Vector3();
     for (let i = 0; i < n; i++) { smix.setTime(t0 + i / fps); sGroup.updateMatrixWorld(true); sb[opt.eff].getWorldPosition(e); sb.Hips.getWorldPosition(h); const dx = e.x - h.x, dz = e.z - h.z, d = Math.hypot(dx, dz); if (d > best) { best = d; yaw = Math.atan2(dx, dz); } } } const fix = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), -yaw);
   smix.setTime(t0); sGroup.updateMatrixWorld(true); const p0 = sb.Hips.getWorldPosition(new THREE.Vector3()).applyQuaternion(fix);

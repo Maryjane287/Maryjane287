@@ -185,7 +185,7 @@ const THEMES = [
       const moon = new THREE.Mesh(new THREE.SphereGeometry(4, 32, 16), glowMat(0xfff4dc)); moon.position.set(-18, 22, -60); g.add(moon); } },
 ];
 /* ---------- things to jump on: every turf has its own crates, rocks and ledges ---------- */
-let PLATS = [], platGroup = null;
+let PLATS = [], PLATV = [], platGroup = null;
 const PLAT_LAYOUT = [
   [{ x: -3.54, w: 1.7, h: .95, c: 0x6b4a2a, edge: 0xff2d95, kind: 'crate' }, { x: 3.13, w: 2.4, h: 1.15, c: 0x2c4a3a, edge: 0x20e3ff, kind: 'dumpster' }, { x: 7.9, w: 2.2, h: 2.5, c: 0x2a2236, edge: 0xff2d95, kind: 'ledge' }, { x: -8.0, w: 2, h: 2.1, c: 0x2a2236, edge: 0x20e3ff, kind: 'ledge' }],
   [{ x: -4.08, w: 1.6, h: .8, c: 0x6b3a1a, edge: 0xffb000, kind: 'crate' }, { x: 3.67, w: 2.6, h: 1.3, c: 0x4a4440, edge: 0xff3b1f, kind: 'rock' }, { x: -7.8, w: 2.4, h: 2.4, c: 0x5a1d12, edge: 0xffb000, kind: 'ledge' }, { x: 8.0, w: 2, h: 2, c: 0x4a4440, edge: 0xff3b1f, kind: 'rock' }],
@@ -210,17 +210,17 @@ const rockTex = canvasTex(256, 256, (g, w, h) => {
   for (let i = 0; i < 900; i++) { const v = Math.random() * 60 + 50; g.fillStyle = `rgb(${v},${v - 4},${v - 8})`; g.fillRect(Math.random() * w, Math.random() * h, rnd(2, 9), rnd(2, 9)); }
 });
 function buildPlats(i) {
-  if (platGroup) scene.remove(platGroup); platGroup = new THREE.Group(); scene.add(platGroup); PLATS = [];
+  if (platGroup) scene.remove(platGroup); platGroup = new THREE.Group(); scene.add(platGroup); PLATS = []; PLATV = [];
   for (const d of PLAT_LAYOUT[i]) {
     const tex = d.kind === 'crate' ? crateTex : d.kind === 'rock' ? rockTex : d.kind === 'stone' ? brickTex : d.kind === 'car' ? null : panelTex;
     const m = new THREE.Mesh(bGeo, stdMat(tex === crateTex || tex === rockTex ? 0xffffff : d.c, { map: tex, roughness: d.kind === 'car' || d.kind === 'container' ? .35 : .85, metalness: d.kind === 'car' || d.kind === 'container' || d.kind === 'vent' ? .6 : .1 }));
-    m.scale.set(d.w, d.h, 1.3); m.position.set(d.x, d.h / 2, -.3); m.castShadow = m.receiveShadow = true; platGroup.add(m);
-    const edge = new THREE.Mesh(bGeo, glowMat(d.edge)); edge.scale.set(d.w + .04, .05, 1.34); edge.position.set(d.x, d.h, -.3); platGroup.add(edge);
-    if (d.kind === 'slot') { const scr = new THREE.Mesh(new THREE.PlaneGeometry(d.w * .7, .5), glowMat(0xffc83d)); scr.position.set(d.x, d.h * .65, .36); platGroup.add(scr); flashers.push({ m: scr, k: 1 }); }
-    if (d.kind === 'car') { for (const s of [-1, 1]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(.36, .36, .3, 16), stdMat(0x0a0a0a)); wh.rotation.x = Math.PI / 2; wh.position.set(d.x + s * d.w * .32, .36, .37); platGroup.add(wh); }
-      const r = new THREE.Mesh(bGeo, glowMat(0xff1f3d)); r.scale.set(.4, .14, .4); r.position.set(d.x - .3, d.h + .07, -.3); platGroup.add(r); flashers.push({ m: r, k: 0, siren: 0 });
-      const b = new THREE.Mesh(bGeo, glowMat(0x1f5bff)); b.scale.set(.4, .14, .4); b.position.set(d.x + .3, d.h + .07, -.3); platGroup.add(b); flashers.push({ m: b, k: 0, siren: 1 }); }
-    PLATS.push({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, top: d.h });
+    m.scale.set(d.w, d.h, 1.3); m.position.set(d.x, d.h / 2, -2.2); m.castShadow = m.receiveShadow = true; platGroup.add(m);
+    const edge = new THREE.Mesh(bGeo, glowMat(d.edge)); edge.scale.set(d.w + .04, .05, 1.34); edge.position.set(d.x, d.h, -2.2); platGroup.add(edge);
+    if (d.kind === 'slot') { const scr = new THREE.Mesh(new THREE.PlaneGeometry(d.w * .7, .5), glowMat(0xffc83d)); scr.position.set(d.x, d.h * .65, -1.54); platGroup.add(scr); flashers.push({ m: scr, k: 1 }); }
+    if (d.kind === 'car') { for (const s of [-1, 1]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(.36, .36, .3, 16), stdMat(0x0a0a0a)); wh.rotation.x = Math.PI / 2; wh.position.set(d.x + s * d.w * .32, .36, -1.53); platGroup.add(wh); }
+      const r = new THREE.Mesh(bGeo, glowMat(0xff1f3d)); r.scale.set(.4, .14, .4); r.position.set(d.x - .3, d.h + .07, -2.2); platGroup.add(r); flashers.push({ m: r, k: 0, siren: 0 });
+      const b = new THREE.Mesh(bGeo, glowMat(0x1f5bff)); b.scale.set(.4, .14, .4); b.position.set(d.x + .3, d.h + .07, -2.2); platGroup.add(b); flashers.push({ m: b, k: 0, siren: 1 }); }
+    PLATV.push({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, top: d.h });
   }
 }
 // leap up and over a crate or ledge that is in the way, like a free runner
@@ -366,13 +366,13 @@ function startQuest() {
   $('mission').textContent = 'FINISH OFF THE GANG';
 }
 function questLoot() {
-  const far = PLATS.slice().sort((a, b) => b.top - a.top)[0];
-  const x = (far.x0 + far.x1) / 2, y = far.top + .75;
+  const far = PLATV.slice().sort((a, b) => b.top - a.top)[0];
+  const x = clamp((far.x0 + far.x1) / 2, -ARENA + 1, ARENA - 1), y = .9;
   questG = new THREE.Group(); scene.add(questG);
   const gem = new THREE.Mesh(new THREE.OctahedronGeometry(.24), new THREE.MeshStandardMaterial({ color: quest.lootCol, emissive: quest.lootCol, emissiveIntensity: 1.4, metalness: .3, roughness: .1 }));
-  gem.position.set(x, y, -.3); questG.add(gem);
+  gem.position.set(x, y, 0); questG.add(gem);
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(.18, .35, 9, 16, 1, true), new THREE.MeshBasicMaterial({ color: quest.lootCol, transparent: true, opacity: .22, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
-  beam.position.set(x, far.top + 4.5, -.3); questG.add(beam);
+  beam.position.set(x, 4.5, 0); questG.add(beam);
   const l = new THREE.PointLight(quest.lootCol, 6, 4, 1.5); l.position.set(x, y + .3, .2); questG.add(l);
   Object.assign(quest, { stage: 'loot', gem, beam, target: new THREE.Vector3(x, y, -.3), x, y });
   $('mission').textContent = 'GRAB ' + quest.lootName; shout('FIND THE LOOT', '#' + quest.lootCol.toString(16).padStart(6, '0')); say('Grab the loot!');
@@ -417,14 +417,14 @@ function buildLair(i) {
     torches.push({ x, l, k: Math.random() * 9, acc: 0 });
   }
   // the gang's treasure chest
-  const chest = new THREE.Group(); chest.position.set(8.2, 1.8, -.3);
+  const chest = new THREE.Group(); chest.position.set(7.2, 0, -.3);
   const base = new THREE.Mesh(bGeo, stdMat(0x5a3418)); base.scale.set(.9, .5, .55); base.position.y = .25; chest.add(base);
   const lid = new THREE.Mesh(bGeo, stdMat(0x6a3e1c)); lid.scale.set(.92, .2, .57); lid.position.y = .6; chest.add(lid);
   for (const x of [-.3, .3]) { const b = new THREE.Mesh(bGeo, glowMat(0xffc83d)); b.scale.set(.06, .72, .6); b.position.set(x, .36, 0); chest.add(b); }
   lairG.add(chest); quest.chest = chest; quest.lid = lid;
   // chains hanging from the ceiling
   for (const x of [-4.8, 0.6, 5]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 3), stdMat(0x777777, { metalness: .9, roughness: .3 })); c.position.set(x, 5.5, -2.4); lairG.add(c); }
-  buildPlats(6); for (const pl of PLATS) if (pl.x0 > 7) quest.chest.position.y = pl.top;
+  buildPlats(6);
 }
 function leaveLair() {
   if (questG) { scene.remove(questG); questG = null; }
@@ -1002,6 +1002,7 @@ class Fighter {
 /* ================= game state ================= */
 let thugI = 0; const nextThug = () => { const al = new Set(enemies.filter(e => e.alive).map(e => e.char)); const opts = turf.thugs.filter(c => !al.has(c)); const L = opts.length ? opts : turf.thugs; return L[thugI++ % L.length]; };
 const lvNow = () => (turf ? TURFS.indexOf(turf) : 0);
+let spawnQ = [], spawnQT = 0;
 let P = null, enemies = [], turf = null, mode = 'title', waves = [], waveNo = 0, bossOut = false, bossF = null;
 let camKick = 0, hitstop = 0, slowmo = 1, slowT = 0, shake = 0, stats = null, heat = 0, runCash = 0, timeLeft = 0, round = 1, wins = [0, 0];
 let finishT = 0, cine = null, sirenT = 0, swatT = 0;
@@ -1017,6 +1018,7 @@ function makePlayer(x) {
   $('nameP').firstChild.textContent = c.name;
 }
 function spawnEnemy(kind, side, char) {
+  if (kind === 'thug' && enemies.filter(e => e.alive && !e.boss).length >= thugCap()) { spawnQ.push([side, char]); return null; }
   const lv = save.turf ? TURFS.indexOf(turf) : 0, T = turf;
   const x = clamp(P.x + side * rnd(7, 9), -ARENA - 5, ARENA + 5);
   let e;
@@ -1035,7 +1037,7 @@ async function startTurf(i) {
   enemies.forEach(e => e.dispose()); enemies = []; bossF = null;
   makePlayer(0); round = 1; wins = [0, 0];
   heat = 0; runCash = 0; stats = { maxCombo: 0, hits: 0, kos: 0, dmgTaken: 0, finisher: false };
-  waveNo = 0; bossOut = false; timeLeft = turf.type === 'survive' ? 40 : 0;
+  waveNo = 0; spawnQ = []; bossOut = false; timeLeft = turf.type === 'survive' ? 40 : 0;
   if (turf.type !== 'duel') { const ids = Object.keys(WEAPONS); for (const x of [-5.6, 5.9]) if (Math.random() < .8) dropWeapon(pick(ids), x + rnd(-.4, .4)); }
   waves = turf.type === 'clear' ? (lvNow() ? [4, 5, 6] : [3, 4, 5]) : [];
   showScreen(null); $('hud').style.display = 'block'; $('pad').style.display = 'grid'; $('keys').classList.add('on');
@@ -1053,6 +1055,7 @@ function startRound() {
   shout(`ROUND ${round}`, '#ffc83d'); say(`Round ${round === 1 ? 'one' : round === 2 ? 'two' : 'three'}`);
   setTimeout(() => { shout('FIGHT!'); say('Fight!'); mode = 'fight'; }, 1500);
 }
+function thugCap() { const lv = lvNow(); return lv >= 3 ? 4 : 3; }
 function nextWave() {
   if (turf.type === 'survive') return; // survive mode keeps the gang coming until the clock runs out
   if (waveNo < waves.length) {
@@ -1078,7 +1081,7 @@ function moveLearned(kind) {
   const el = $('moveName'), fresh = !save.seen.includes(kind);
   if (fresh) { save.seen.push(kind); persist(); stats.newMoves = (stats.newMoves || 0) + 1; }
   if (!fresh) return;
-  el.innerHTML = '<em>NEW MOVE</em>' + info[0].toUpperCase() + `<small>${info[1]} · ${save.seen.length} / ${allMoves().length + PARKOUR.length}</small>`;
+  el.innerHTML = '<em>NEW MOVE</em>' + info[0].toUpperCase() + `<small>${save.seen.length} / ${allMoves().length + PARKOUR.length} moves</small>`;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); if (fresh) sfx.coin();
 }
 function shout(txt, col) { const s = $('shout'); s.textContent = txt; s.style.color = col || '#fff'; s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
@@ -1246,7 +1249,7 @@ function aiThink(dt) {
     }
     if (P.state !== 'attack') e.blockRolled = false;
     if (e.aiT > 0 || e.tellT > 0) return;
-    e.aiT = (lv ? rnd(.28, .6) : rnd(.4, .75)) - lv * .035; e.blocking = false;
+    e.aiT = (lv ? rnd(.26, .55) : rnd(.3, .55)) - lv * .035; e.blocking = false;
     if (e.air) { e.walk = dir; if (P.y > e.y + .7 && e.vy < 1.5) e.jump(); else if (d < 1.7 && e.state !== 'attack') e.attack('airkick'); return; }
     // jump up after you, or over a crate in the way
     if (e.blockedBy && !e.air && Math.sign(-e.blockedBy) !== dir) { e.walk = dir; vault(e); e.aiT = .3; return; }
@@ -1255,17 +1258,18 @@ function aiThink(dt) {
     if (d > 2.2 && d < 3.6 && Math.random() < .18 + lv * .05) {
       const fancy = ['dropkick', 'frontflip', 'takedown', 'rollkick'].filter(has);
       if ((e.boss || lv >= 3) && fancy.length && Math.random() < .5) { e.attack(pick(fancy)); return; }
-      e.walk = dir; if (e.jump()) return;
+      e.walk = dir;
     }
     if (!aggro) { if (e.y > .3) { e.walk = dir; return; } const want = 2.6 + (i - maxAggro) * .9; e.walk = d > want + .4 ? dir * .8 : d < want - .4 && Math.abs(e.x) < ARENA - 2.8 ? -dir * .6 : 0; e.zWant = -.9 - (i - maxAggro) * .35; return; }
     if (e.boss && e.meter >= 1 && d < 1.9 && Math.random() < .55) { e.walk = 0; e.tellK = pick(['spin', 'aerial', 'bicycle', 'lucha', 'bfupper', 'capkicks', 'eightcombo'].filter(has)); e.tellT = .35; e.tellChain = false; return; }
     if (d > 1.3) { e.walk = dir; return; }
     e.walk = 0;
-    if (Math.random() < (e.boss ? .55 : .4) + lv * .06) {
+    if (Math.random() < (e.boss ? .6 : .55) + lv * .06) {
       const k = pick(aiPool(e, lv)); e.tellK = k; e.tellT = e.boss ? .2 : lv ? .26 : .34; e.tellChain = Math.random() < .25 + lv * .08;
       if (e.boss) e.meter = Math.min(1, e.meter + .14);
     } else if (Math.random() < .5 && Math.abs(e.x) < ARENA - 2.8) e.walk = -dir * .8;
   });
+  spawnQT -= dt; if (spawnQ.length && spawnQT <= 0 && enemies.filter(e => e.alive && !e.boss).length < thugCap()) { spawnQT = .8; const [sd, ch] = spawnQ.shift(); spawnEnemy('thug', sd, ch); }
   for (const e of enemies) if (e.entering) { e.walk = Math.sign(P.x - e.x); if (e.blockedBy && !e.air) vault(e); if (Math.abs(e.x) <= ARENA - .3) { e.entering = false; e.walk = 0; e.aiT = 0; } }
   // survive mode: keep the gang coming
   if (turf.type === 'survive' && !bossOut) {
@@ -1273,7 +1277,7 @@ function aiThink(dt) {
   }
   // wanted stars: from 2 stars the SWAT team starts showing up
   if (stars() >= 2 && lv > 0 && !bossOut && !quest) { swatT -= dt; if (swatT <= 0 && enemies.filter(e => e.alive).length < 5) { swatT = 14 - stars() * 1.5; sfx.siren(); spawnEnemy('swat', Math.random() < .5 ? -1 : 1); } }
-  if (turf.type !== 'survive' && enemies.length && enemies.filter(e => e.alive && !e.swat).length <= (waveNo < waves.length && lvNow() ? 1 : 0) && !bossF) { if (!waveTO) waveTO = setTimeout(() => { waveTO = null; nextWave(); }, 600); }
+  if (turf.type !== 'survive' && enemies.length && !spawnQ.length && enemies.filter(e => e.alive && !e.swat).length <= (waveNo < waves.length && lvNow() ? 1 : 0) && !bossF) { if (!waveTO) waveTO = setTimeout(() => { waveTO = null; nextWave(); }, 600); }
 }
 let waveTO = null, spawnTO = null;
 
