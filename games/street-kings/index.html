@@ -132,6 +132,13 @@ h2{margin:0;font-size:56px;line-height:.9}
 @media (hover:hover) and (pointer:fine) and (min-aspect-ratio:4/3){#stage{max-width:none}#hud{max-width:760px;margin:0 auto;background:linear-gradient(rgba(5,3,10,.55),transparent);border-radius:0 0 18px 18px;padding-bottom:8px}#combo{left:calc(50% - 360px)}}
 body.kb #pad{display:none!important}
 body.kb .keys.on{display:block}
+#pad{grid-template-columns:1fr auto 1fr!important;align-items:end}
+.btn.hit{width:auto;height:96px;border-radius:26px;font-size:40px;line-height:.8;border-color:var(--pink);box-shadow:0 0 18px rgba(255,45,149,.55),inset 0 0 22px rgba(255,45,149,.3);display:flex;flex-direction:column;justify-content:center;gap:2px}
+#bRight{border-color:var(--cyan);box-shadow:0 0 18px rgba(32,227,255,.55),inset 0 0 22px rgba(32,227,255,.3)}
+.btn.hit small{font-size:15px;letter-spacing:.2em;opacity:.8}
+#pad .mid{display:grid;gap:8px}
+#pad .mid .btn{width:96px;height:44px;border-radius:16px;font-size:19px}
+#bJump{grid-column:auto!important}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
 </head>
@@ -154,11 +161,9 @@ body.kb .keys.on{display:block}
   <div id="moveName" class="big"></div>
   <button id="bFinish">FINISH HIM!</button>
   <div id="pad">
-    <div class="dpad"><div class="btn" id="bJump">JUMP</div><div class="btn arrow" id="bLeft">◀</div><div class="btn arrow" id="bRight">▶</div></div>
-    <div class="acts">
-      <div class="btn" id="bBlock">BLOCK</div><div class="btn" id="bSpecial">SPECIAL</div>
-      <div class="btn" id="bPunch">PUNCH</div><div class="btn" id="bKick">KICK</div>
-    </div>
+    <div class="btn hit" id="bLeft"><b>◀</b><small>HIT</small></div>
+    <div class="mid"><div class="btn" id="bSpecial">SPECIAL</div><div class="btn" id="bJump">JUMP</div></div>
+    <div class="btn hit" id="bRight"><b>▶</b><small>HIT</small></div>
   </div>
   <div class="screen on" id="sTitle">
     <h1 class="logo big">STREET<span>KINGS</span></h1>
@@ -187,7 +192,7 @@ body.kb .keys.on{display:block}
   </div>
   <div id="flash"></div>
   <div id="fade"></div>
-  <div class="keys" id="keys">Keyboard: A / D move · W jump · J punch · K kick · L block · I special · F finish</div>
+  <div class="keys" id="keys">Keyboard: ← / → or A / D hit that side (hold to run) · W jump · I special · F finish</div>
   <div id="loading" class="big"><span id="loadTxt">LOADING THE CITY…</span><div id="loadBar"><i></i></div><small>Real fighters take a moment on slow internet</small></div>
 </div>
 <script type="module" src="./game.js"></script>

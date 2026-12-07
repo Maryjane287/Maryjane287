@@ -1,0 +1,74 @@
+<!doctype html><html><body style="margin:0;background:#222">
+<canvas id="c" width="1600" height="900"></canvas>
+<script type="importmap">{"imports":{"three":"../lib/three.module.min.js","three/addons/":"../lib/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import * as SU from 'three/addons/utils/SkeletonUtils.js';
+import { BVHLoader } from './BVHLoader.js';
+const MAP = { Hips:'Hips', LowerBack:'Spine', Spine:'Spine1', Spine1:'Spine2', Neck:'Neck', Head:'Head',
+ LeftShoulder:'LeftShoulder', LeftArm:'LeftArm', LeftForeArm:'LeftForeArm', LeftHand:'LeftHand',
+ RightShoulder:'RightShoulder', RightArm:'RightArm', RightForeArm:'RightForeArm', RightHand:'RightHand',
+ LeftUpLeg:'LeftUpLeg', LeftLeg:'LeftLeg', LeftFoot:'LeftFoot', LeftToeBase:'LeftToeBase',
+ RightUpLeg:'RightUpLeg', RightLeg:'RightLeg', RightFoot:'RightFoot', RightToeBase:'RightToeBase' };
+const clean = n => n.replace(/^mixamorig\d*[:_]?/, '');
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x30343a);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.5)); const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(3, 5, 4); scene.add(dl);
+const grid = new THREE.GridHelper(40, 40); scene.add(grid);
+async function loadModel(id) {
+  const g = await new Promise((res, rej) => { const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); l.load(`../models/${id}.glb`, res, null, rej); });
+  g.scene.traverse(o => { o.name = clean(o.name); if (o.isMesh) o.frustumCulled = false; }); return g.scene;
+}
+// retarget: src world rotation delta (src rest = identity world) applied to target bind world
+function retarget(bvh, model, t0, t1, fps = 30, opt = {}) {
+  const sk = bvh.skeleton; const sroot = sk.bones[0]; const sGroup = new THREE.Group(); sGroup.add(sroot);
+  const smix = new THREE.AnimationMixer(sroot); const act = smix.clipAction(bvh.clip); act.play();
+  const sb = {}; sk.bones.forEach(b => sb[b.name] = b);
+  model.updateMatrixWorld(true); const tb = {}; model.traverse(o => { if (o.isBone) tb[o.name] = o; });
+  // target bind world quats
+  const bindW = {}, bindL = {}; for (const n in tb) { bindW[n] = tb[n].getWorldQuaternion(new THREE.Quaternion()); bindL[n] = tb[n].quaternion.clone(); }
+  const hipsT = tb.Hips; const hipsBindLocal = hipsT.position.clone();
+  const hipsParentW = hipsT.parent.matrixWorld.clone(); const invParent = hipsParentW.clone().invert();
+  const hipsBindWorld = hipsT.getWorldPosition(new THREE.Vector3());
+  const footT = tb.LeftToeBase.getWorldPosition(new THREE.Vector3());
+  // src rest heights
+  smix.setTime(0); sk.bones.forEach(b => { b.quaternion.identity(); }); sroot.position.set(0,0,0); sGroup.updateMatrixWorld(true);
+  const sHipRest = sb.Hips.getWorldPosition(new THREE.Vector3()).y - sb.LeftToeBase.getWorldPosition(new THREE.Vector3()).y;
+  const k = (hipsBindWorld.y - footT.y) / sHipRest;
+  const n = Math.max(2, Math.round((t1 - t0) * fps) + 1); const times = [];
+  const qv = {}, pv = []; for (const s in MAP) qv[MAP[s]] = [];
+  // facing: average hips yaw over the segment
+  let sx = 0, sz = 0; const fw = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { smix.setTime(t0 + i / fps); sGroup.updateMatrixWorld(true); fw.set(0,0,1).applyQuaternion(sb.Hips.getWorldQuaternion(new THREE.Quaternion())); sx += fw.x; sz += fw.z; }
+  let yaw = Math.atan2(sx, sz);
+  if (opt.hipsYaw != null) yaw -= opt.hipsYaw * Math.PI / 180;
+  if (opt.eff) { let best = -1; const e = new THREE.Vector3(), h = new THREE.Vector3();
+    for (let i = 0; i < n; i++) { smix.setTime(t0 + i / fps); sGroup.updateMatrixWorld(true); sb[opt.eff].getWorldPosition(e); sb.Hips.getWorldPosition(h); const dx = e.x - h.x, dz = e.z - h.z, d = Math.hypot(dx, dz); if (d > best) { best = d; yaw = Math.atan2(dx, dz); } } } const fix = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), -yaw);
+  smix.setTime(t0); sGroup.updateMatrixWorld(true); const p0 = sb.Hips.getWorldPosition(new THREE.Vector3()).applyQuaternion(fix);
+  let floor = 1e9; // min foot height over clip for grounding
+  for (let i = 0; i < n; i++) { smix.setTime(t0 + i / fps); sGroup.updateMatrixWorld(true); const a = sb.LeftToeBase.getWorldPosition(new THREE.Vector3()).y, b = sb.RightToeBase.getWorldPosition(new THREE.Vector3()).y, c = sb.LeftFoot.getWorldPosition(new THREE.Vector3()).y, d = sb.RightFoot.getWorldPosition(new THREE.Vector3()).y; floor = Math.min(floor, a, b); }
+  const sFootRest = (() => 0)();
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i / fps; times.push(i / fps); smix.setTime(t); sGroup.updateMatrixWorld(true);
+    const W = {}; for (const s in MAP) if (sb[s] && tb[MAP[s]]) W[MAP[s]] = fix.clone().multiply(sb[s].getWorldQuaternion(new THREE.Quaternion())).multiply(bindW[MAP[s]]);
+    // convert to local in target hierarchy order
+    const order = ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftShoulder','LeftArm','LeftForeArm','LeftHand','RightShoulder','RightArm','RightForeArm','RightHand','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase','RightUpLeg','RightLeg','RightFoot','RightToeBase'];
+    const curW = {};
+    const worldOf = b => { if (!b || !b.isBone) return b ? b.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion(); if (curW[b.name]) return curW[b.name]; const q = worldOf(b.parent).clone().multiply(bindL[b.name]); return q; };
+    for (const nm of order) { const b = tb[nm]; if (!b || !W[nm]) continue; const pw = worldOf(b.parent); const l = pw.clone().invert().multiply(W[nm]); curW[nm] = W[nm]; qv[nm].push(l.x, l.y, l.z, l.w); }
+    const sp = sb.Hips.getWorldPosition(new THREE.Vector3()).applyQuaternion(fix);
+    const wp = new THREE.Vector3(hipsBindWorld.x, footT.y + (sp.y - floor) * k, hipsBindWorld.z);
+    // keep a little forward/back motion (lunges) but no drift: z relative to start, clamped
+    wp.z += THREE.MathUtils.clamp((sp.z - p0.z) * k, -0.6, 0.6) * 0; 
+    const lp = wp.applyMatrix4(invParent); pv.push(lp.x, lp.y, lp.z);
+  }
+  const tracks = [new THREE.VectorKeyframeTrack('Hips.position', times, pv)];
+  for (const nm in qv) if (qv[nm].length) tracks.push(new THREE.QuaternionKeyframeTrack(nm + '.quaternion', times, qv[nm]));
+  return new THREE.AnimationClip('clip', (n - 1) / fps, tracks);
+}
+window.RT = { THREE, renderer, scene, loadModel, retarget, SU,
+  loadBVH: f => new Promise((res, rej) => new BVHLoader().load('./cmu/' + f + '.bvh', res, null, rej)) };
+window.RTready = true;
+</script></body></html>

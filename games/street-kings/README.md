@@ -9,3 +9,8 @@ Real fighters and motion capture from Adobe Mixamo (free for commercial use in g
 
 `tools/` converts Mixamo FBX downloads: FBX2glTF, then `proc.mjs` (anim -> three.js clip JSON with root motion
 stripped, char -> 512px textures) and `squeeze.mjs` (meshopt). Output goes to `models/`.
+
+## Motion capture credits
+Some fight moves (boxer guard, jab, cross, front kick, roundhouse, side kick, fall) are real motion capture from the
+CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, in the BVH
+conversion by Bruce Hahne. Free to use for any purpose. Retargeted onto the Mixamo fighters with `_rt/rt.html`.
